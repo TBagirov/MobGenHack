@@ -1,5 +1,6 @@
-import { test, expect, chromium } from '@playwright/test'
+import { test, expect, chromium, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
+const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 
 test('отмена записи и отказ разрешения сохраняют доступ к форме', async ({ baseURL }) => {
   const browser = await chromium.launch({
@@ -32,6 +33,9 @@ test('отмена записи и отказ разрешения сохран�
     await page.getByText('Сказать идею').click()
     await expect(page.getByRole('alert')).toContainText('микрофон')
     expect(requests).toEqual([])
+    // дефолтная студия — лесная история с поисковой первой сценой;
+    // для проверки формы выбора переключиться на цель без поиска (P7)
+    await press(page, 'Построить мостик')
     await page.getByText('Создать игру').click()
     await expect(page.locator('.choice')).toHaveCount(2)
   } finally {

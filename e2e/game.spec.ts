@@ -3,7 +3,15 @@ const press = (p: Page, name: string) => p.getByRole('button', { name, exact: tr
 async function play(p: Page) {
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
-    await p.locator('.choice').first().click()
+    if ((await p.locator('.search-scene').count()) > 0) {
+      // поисковая сцена: найти все предметы, затем «Дальше»
+      const targets = p.locator('.search-item')
+      const total = await targets.count()
+      for (let k = 0; k < total; k++) await targets.nth(k).click()
+      await expect(p.getByText('Дальше', { exact: true })).toBeVisible()
+    } else {
+      await p.locator('.choice').first().click()
+    }
     await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
   }
   await expect(p.getByText('Итог', { exact: false })).toBeVisible()
@@ -96,4 +104,105 @@ test('ошибка генератора сохраняет поля, кнопк�
   await expect(page.getByRole('button', { name: 'Космос', pressed: true })).toBeVisible()
   await press(page, 'Повторить')
   await expect(page.locator('.choice')).toHaveCount(2)
+})
+
+test('поисковая сцена: подсказка, пропуск без звезды и повторный клик', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.search-scene')).toBeVisible()
+  await expect(page.getByText('Найдено 0 из 3')).toBeVisible()
+  // подсказка
+  await page.getByText('Подсказка').click()
+  await expect(page.getByText(/Перья лежат на листьях/)).toBeVisible()
+  // повторный клик по найденному не меняет счётчик
+  await page.locator('.search-item').first().click()
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+  await page.locator('.search-item').first().click()
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+  // пропуск без звезды
+  await press(page, 'Продолжить без звезды')
+  await expect(page.getByText(/Ладно, пойдём дальше/)).toBeVisible()
+  await expect(page.getByText('0 / 3')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+  await expect(page.locator('.search-scene')).toHaveCount(0)
+})
+
+test('поисковая сцена на 320 px: цели ≥48 px, без перекрытий, клавиатура', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру')
+  const scene = page.locator('.search-scene')
+  await expect(scene).toBeVisible()
+  const boxes = []
+  const targets = page.locator('.search-item')
+  const count = await targets.count()
+  expect(count).toBe(3)
+  for (let i = 0; i < count; i++) {
+    const box = await targets.nth(i).boundingBox()
+    expect(box).not.toBeNull()
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(48)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48)
+    boxes.push(box ?? { x: 0, y: 0, width: 0, height: 0 })
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j]
+      const overlap =
+        a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+      expect(overlap).toBe(false)
+    }
+  // клавиатура: Tab до цели + Enter засчитывает находку
+  await page.keyboard.press('Tab')
+  let found = false
+  for (let i = 0; i < 20 && !found; i++) {
+    const focused = await page.evaluate(() => document.activeElement?.className ?? '')
+    if (focused.includes('search-item')) {
+      await page.keyboard.press('Enter')
+      found = true
+    } else await page.keyboard.press('Tab')
+  }
+  expect(found).toBe(true)
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+})
+
+test('передача: автор создаёт игру с поиском, проходит, меняет героя и публикует; Б проходит публикацию', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  const b = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру') // дефолт = лес/совёнок, поисковая сцена
+  await play(page)
+  await press(page, 'Изменить')
+  await press(page, 'Сова')
+  await press(page, 'Создать новую версию')
+  await play(page)
+  await press(page, 'Опубликовать')
+  const response = page.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(page, 'Подтвердить публикацию')
+  const { publicationId } = await (await response).json()
+  await press(page, 'Открыть ленту')
+  await b.goto('/')
+  await press(b, 'Другой ник')
+  await press(b, 'Войти')
+  await b.getByRole('link', { name: 'Лента' }).click()
+  await b
+    .getByRole('article')
+    .filter({ hasText: 'Дорога к гнезду' })
+    .first()
+    .getByRole('button')
+    .click()
+  await expect(b).toHaveURL(`${baseURL}/p/${publicationId}`)
+  await b.reload()
+  await expect(b.getByText(/Шаг 1 из 3/)).toBeVisible()
+  await expect(b.getByText('Найдено 0 из 3')).toBeVisible() // нулевой прогресс
+  await play(b)
+  await expect(b.getByText('Изменить')).toHaveCount(0)
 })

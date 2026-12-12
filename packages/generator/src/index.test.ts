@@ -1,4 +1,5 @@
 import { it, expect } from 'vitest'
+import { GameSchema } from '@iskra/contracts'
 import { createGenerator } from './index'
 const gen = createGenerator()
 it('собирает все планы из файлов тем', async () => {
@@ -65,7 +66,11 @@ it('для поиска и постройки меняются хотя бы д�
   const b = await make('Робот строит лунный маяк в космосе')
   expect(
     a.scenes.filter(
-      (s, i) => s.text !== b.scenes[i].text && s.choices[0].label !== b.scenes[i].choices[0].label,
+      (s, i) =>
+        s.text !== b.scenes[i].text &&
+        'choices' in s &&
+        'choices' in b.scenes[i] &&
+        s.choices[0].label !== (b.scenes[i] as { choices: { label: string }[] }).choices[0].label,
     ).length,
   ).toBeGreaterThanOrEqual(2)
 })
@@ -77,4 +82,60 @@ it('предлагает исправление падежа только для
   expect(gen.parse('Кот ищет жемчужная корона в океане').idea.mission).toBe(
     'Найти жемчужная корона',
   )
+})
+
+it('история про совёнка — формат v2 с поисковой сценой первой', async () => {
+  const idea = gen.parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
+  const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  expect(game.schemaVersion).toBe(2)
+  const first = game.scenes[0]
+  expect('items' in first).toBe(true)
+  if ('items' in first) {
+    expect(first.items).toHaveLength(3)
+    expect(first.items.every((i) => i.id === 'feather')).toBe(true)
+    expect(first.items.every((i) => i.x >= 0 && i.x <= 100 && i.y >= 0 && i.y <= 100)).toBe(true)
+    expect(first.complete.length).toBeGreaterThanOrEqual(3)
+    expect(first.skip.length).toBeGreaterThanOrEqual(3)
+  }
+  expect('choices' in game.scenes[1]).toBe(true)
+  expect('choices' in game.scenes[2]).toBe(true)
+})
+
+it('остальные планы — без поисковых сцен (schemaVersion 1)', async () => {
+  const cases = [
+    'Белка ищет волшебный орех в лесу',
+    'Робот строит мостик в лесу',
+    'Кот ищет звёздную карту в космосе',
+  ]
+  for (const phrase of cases) {
+    const idea = gen.parse(phrase).idea
+    const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+    expect(game.schemaVersion).toBe(1)
+    expect(game.scenes.every((s) => 'choices' in s)).toBe(true)
+  }
+})
+
+it('внешние URL и HTML не принимаются в данных поисковой сцены', () => {
+  const bad = {
+    schemaVersion: 2,
+    idea: gen.parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea,
+    art: 'forest',
+    title: 'Дорога к гнезду',
+    scenes: [
+      {
+        text: 'Текст сцены достаточной длины для проверки.',
+        hint: 'Подсказка',
+        items: [
+          { id: 'feather', label: 'Перо', x: 10, y: 10 },
+          { id: 'feather', label: 'https://evil.example', x: 50, y: 50 },
+        ],
+        complete: 'Готово',
+        skip: 'Пропустить',
+      },
+      { text: 'Вторая сцена выбора.', hint: 'h', choices: [{ label: 'a', feedback: 'f', stars: 1 }, { label: 'b', feedback: 'f', stars: 0 }] },
+      { text: 'Третья сцена выбора.', hint: 'h', choices: [{ label: 'a', feedback: 'f', stars: 1 }, { label: 'b', feedback: 'f', stars: 0 }] },
+    ],
+    endings: { win: 'Победа.', retry: 'Ещё!' },
+  }
+  expect(GameSchema.safeParse(bad).success).toBe(false)
 })

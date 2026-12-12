@@ -180,3 +180,46 @@ export function Illustration({ art, hero }: { art: Art; hero: Hero }) {
     </svg>
   )
 }
+
+/** Локальное изображение пера (разрешённый список id из формата v2). */
+export function SearchItemArt({ id }: { id: string }) {
+  if (id !== 'feather') return null
+  return (
+    <svg aria-hidden="true" className="search-art" viewBox="0 0 48 48">
+      <path
+        d="M34 6Q20 10 14 22Q10 30 10 38L14 34Q16 26 22 18Q28 12 34 6Z"
+        fill="#f4e7c3"
+        stroke="#8a6d3b"
+        strokeWidth="2"
+      />
+      <path d="M14 34Q22 28 30 14" fill="none" stroke="#8a6d3b" strokeWidth="2" />
+      <path d="M10 38L6 44" stroke="#8a6d3b" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Неинтерактивный фон поисковой сцены: листья и ветки под целями. */
+export function SearchSceneBackdrop() {
+  return (
+    <svg aria-hidden="true" className="search-backdrop" viewBox="0 0 600 540" preserveAspectRatio="xMidYMid slice">
+      <g stroke="#5d7a52" strokeWidth="6" fill="none" strokeLinecap="round">
+        <path d="M40 120Q120 100 180 140" />
+        <path d="M300 300Q380 280 440 320" />
+        <path d="M430 140Q500 120 560 160" />
+      </g>
+      <g fill="#7fa66b">
+        <ellipse cx="120" cy="150" rx="26" ry="14" transform="rotate(-20 120 150)" />
+        <ellipse cx="200" cy="120" rx="22" ry="12" transform="rotate(15 200 120)" />
+        <ellipse cx="330" cy="320" rx="28" ry="15" transform="rotate(-10 330 320)" />
+        <ellipse cx="420" cy="340" rx="24" ry="13" transform="rotate(25 420 340)" />
+        <ellipse cx="500" cy="160" rx="26" ry="14" transform="rotate(-15 500 160)" />
+        <ellipse cx="560" cy="180" rx="20" ry="11" transform="rotate(20 560 180)" />
+      </g>
+      <g fill="#9dbb85">
+        <ellipse cx="160" cy="170" rx="18" ry="10" transform="rotate(30 160 170)" />
+        <ellipse cx="370" cy="300" rx="20" ry="11" transform="rotate(-25 370 300)" />
+        <ellipse cx="530" cy="140" rx="16" ry="9" transform="rotate(10 530 140)" />
+      </g>
+    </svg>
+  )
+}
