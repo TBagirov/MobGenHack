@@ -10,26 +10,25 @@ export class Failure extends Error {
   }
 }
 
-const unsafe =
-  /https?\s*:|www\.|@|(?:[\p{L}\d-]+\.)+(?:com|ru|рф|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz)\b|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
+const contact =
+  /https?:|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<\/?[a-z][^>]*>/iu
+const unsuitable = /порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
+
+function collect(item: unknown): string[] {
+  if (typeof item === 'string') return [item]
+  if (item && typeof item === 'object') return Object.values(item).flatMap(collect)
+  return []
+}
 export function checkContent(value: unknown) {
-  const collect = (item: unknown): string[] =>
-    typeof item === 'string'
-      ? [item]
-      : item && typeof item === 'object'
-        ? Object.values(item).flatMap(collect)
-        : []
   const text = collect(value)
     .join(' ')
     .normalize('NFKC')
     .toLowerCase()
     .replace(/\p{Cf}/gu, '')
+    .replace(/[。｡]/gu, '.')
     .replace(/\s*\.\s*/gu, '.')
-  if (
-    unsafe.test(text) ||
-    unsafe.test(text.replace(/\s+/gu, '')) ||
-    /\.(?:рф|ру)(?![а-яё])/iu.test(text)
-  )
+  const compact = text.replace(/\s+/gu, '')
+  if (contact.test(text) || contact.test(compact) || unsuitable.test(compact))
     throw new Failure(422, 'CONTENT')
 }
 
