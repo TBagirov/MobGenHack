@@ -10,6 +10,7 @@ export default defineConfig({
     command: 'npm start',
     url: baseURL + '/api/v1/catalog',
     env: {
+      GEN_PROVIDER:'rules',
       STT_URL: process.env.ISKRA_TEST_WAV ? 'http://127.0.0.1:8100' : '',
       PORT: '4297',
       APP_ORIGIN: baseURL,

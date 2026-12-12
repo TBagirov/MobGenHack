@@ -1,3 +1,4 @@
+import { ollama, type Provider } from './ollama'
 import { readdirSync, readFileSync } from 'node:fs'
 import {
   GameSchema,
@@ -47,7 +48,8 @@ function buildScenes(idea: Idea, seed: string) {
     },
   })
 }
-export function createGenerator(_config: { provider: 'rules' } = { provider: 'rules' }): Generator {
+export function createGenerator(config: Provider = { provider: 'rules' }): Generator {
+  const model = config.provider === 'ollama' ? ollama(config) : undefined
   return {
     themes: () =>
       packs.map(({ id, title, art, plans }) => ({
@@ -57,8 +59,16 @@ export function createGenerator(_config: { provider: 'rules' } = { provider: 'ru
         goals: plans.map(({ id, label }) => ({ id, label })),
       })),
     parse: (text) => parseIdea(text, packs),
-    async build(idea, _mode, seed, signal) {
+    async build(idea, mode, seed, signal) {
       signal.throwIfAborted()
+      if (mode === 'auto' && model) {
+        const art = packs.find((p) => p.id === idea.themeId)?.art ?? 'book'
+        const story = await model(idea, signal)
+        return {
+          source: 'ollama',
+          game: GameSchema.parse({ ...story, schemaVersion: 1, idea, art }),
+        }
+      }
       return { game: buildScenes(idea, seed), source: 'rules' }
     },
   }
