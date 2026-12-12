@@ -39,7 +39,7 @@ function parse(text: string) {
       ? 'rescue'
       : 'find'
   const target = action?.[2]
-    .replace(/\s+в\s+(?:лесу|космосе|океане|городе облаков|небесном городе)[.!]?$/iu, '')
+    .replace(/\s+в\s+(?:лесу|космосе|океане|облаках|городе облаков|небесном городе)[.!]?$/iu, '')
     .replace(/[.!]$/, '')
   const prefix =
     goal === 'build'
@@ -59,7 +59,7 @@ function parse(text: string) {
     hero: actor?.id ?? 'cat',
     heroName: actor?.label ?? 'Кот',
     goal,
-    mission: Array.from(target ? prefix + ' ' + target : text)
+    mission: Array.from(target ? `${prefix} ${target}` : text)
       .slice(0, 80)
       .join(''),
   }
@@ -78,7 +78,7 @@ function buildScenes(idea: Idea, seed: string) {
       { label: no, feedback: bad, stars: 0 },
     ]
     if (index % 2 === side) choices.reverse()
-    return { text: index === 0 ? idea.heroName + ' начинает путь. ' + text : text, hint, choices }
+    return { text: index === 0 ? `${idea.heroName} начинает путь. ${text}` : text, hint, choices }
   })
   return GameSchema.parse({
     idea,
@@ -87,7 +87,7 @@ function buildScenes(idea: Idea, seed: string) {
     title: exact ? plan?.title : 'Загадка слов',
     scenes,
     endings: {
-      win: exact ? plan?.win : 'Шифр разгадан! ' + idea.heroName + ' у цели.',
+      win: exact ? plan?.win : `Шифр разгадан! ${idea.heroName} у цели.`,
       retry: 'Ещё немного! Попробуй снова и собери две звезды.',
     },
   })
@@ -100,28 +100,28 @@ function wordQuest({ mission, world, goal }: Idea) {
   const paths = { find: 'Найди след', build: 'Выбери деталь', rescue: 'Подай сигнал' }
   return [
     {
-      text: paths[goal] + ' с первой буквой последнего слова цели. Цель — ' + mission,
+      text: `${paths[goal]} по первой букве слова «${word}».`,
       hint: 'Прочитай последнее слово.',
-      yes: first,
-      no: first === 'А' ? 'Б' : 'А',
+      yes: `Буква ${first}`,
+      no: first === 'А' ? 'Буква Б' : 'Буква А',
       good: 'Буква совпала!',
-      bad: 'Нужная буква — ' + first + '.',
+      bad: `Нужная буква — ${first}.`,
     },
     {
-      text: 'Теперь ворота. На них написано «' + world + '». Какая буква в начале?',
+      text: `Теперь ворота. На них написано «${world}». Какая буква в начале?`,
       hint: 'Прочитай слева направо.',
-      yes: location,
-      no: location === 'Л' ? 'М' : 'Л',
+      yes: `Буква ${location}`,
+      no: location === 'Л' ? 'Буква М' : 'Буква Л',
       good: 'Ворота открыты!',
-      bad: 'Первая буква — ' + location + '.',
+      bad: `Первая буква — ${location}.`,
     },
     {
-      text: 'Сколько знаков в последнем слове цели? ' + mission,
+      text: `Сколько знаков в последнем слове цели? ${mission}`,
       hint: 'Считай слева направо.',
-      yes: String(letters.length),
-      no: String(letters.length + 1),
+      yes: `Ответ ${letters.length}`,
+      no: `Ответ ${letters.length + 1}`,
       good: 'Шифр совпал!',
-      bad: 'Сосчитаем вместе. Ответ — ' + letters.length + '.',
+      bad: `Сосчитаем вместе. Ответ — ${letters.length}.`,
     },
   ]
 }

@@ -11,7 +11,7 @@ export class Failure extends Error {
 }
 
 const unsafe =
-  /https?\s*:|www\.|@|(?:[\p{L}\d-]+\.)+(?:com|ru|рф|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz)\b|(?:\d[ ()+.\-]*){7}|телеграм|ватсап|whatsapp|порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
+  /https?\s*:|www\.|@|(?:[\p{L}\d-]+\.)+(?:com|ru|рф|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz)\b|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
 export function checkContent(value: unknown) {
   const collect = (item: unknown): string[] =>
     typeof item === 'string'

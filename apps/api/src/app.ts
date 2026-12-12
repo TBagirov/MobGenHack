@@ -80,7 +80,7 @@ export function buildApp(options: Options) {
         const { nickname } = z.strictObject({ nickname: z.enum(catalog.nicknames) }).parse(req.body)
         const prior = session(req)
         if (prior) return prior
-        limit('login:' + req.ip, 20)
+        limit(`login:${req.ip}`, 20)
         const author = { id: randomUUID(), nickname }
         const secret = randomBytes(32).toString('hex')
         db.login(author, digest(secret), now())
@@ -98,7 +98,7 @@ export function buildApp(options: Options) {
         return reply.clearCookie('sid', { path: '/' }).code(204).send()
       })
       api.post('/ideas/parse', async (req) => {
-        limit('parse:' + auth(req).id, 20)
+        limit(`parse:${auth(req).id}`, 20)
         const { text } = z.strictObject({ text: z.string().trim().min(3).max(160) }).parse(req.body)
         checkContent(text)
         const result = InterpretationSchema.parse(generator.parse(text))
@@ -112,7 +112,7 @@ export function buildApp(options: Options) {
         const hash = digest(JSON.stringify(input))
         const prior = db.replay(author, requestId, hash)
         if (prior) return prior
-        limit('gen:' + author, 6)
+        limit(`gen:${author}`, 6)
         if (busy.has(author)) throw new Failure(409, 'CONFLICT')
         checkContent(idea)
         if (
@@ -160,7 +160,7 @@ export function buildApp(options: Options) {
       api.get('/drafts/:id', async (req) => db.draft(auth(req).id, params.parse(req.params).id))
       api.post('/publications', async (req) => {
         const actor = auth(req)
-        limit('pub:' + actor.id, 10)
+        limit(`pub:${actor.id}`, 10)
         return db.publish(actor, z.strictObject({ versionId: id }).parse(req.body).versionId, now())
       })
       api.get('/publications/:id', async (req) => {
