@@ -1,0 +1,32 @@
+# Конфигурация и локальные данные
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+*.log
+*.pem
+*.key
+
+# Сборки, тесты и зависимости
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+/services/stt/models/
+/services/stt/recordings/
+
+# ОС и редакторы
+.DS_Store
+Thumbs.db
+.idea/
