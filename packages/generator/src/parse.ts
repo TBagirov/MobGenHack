@@ -67,7 +67,11 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
             ? 'Вернуть'
             : 'Помочь'
   const mission = target ? `${prefix} ${target}` : text
-  const canonical = pack?.plans.find((p) => fold(p.label) === fold(mission))
+  const exact = pack?.plans.find((p) => fold(p.label) === fold(mission))
+  // Подсказываем известную цель, если диктовка оставила существительное в именительном падеже.
+  const accusative = mission.replace(/([а-яё]{3,})а$/iu, '$1у').replace(/([а-яё]{3,})я$/iu, '$1ю')
+  const canonical =
+    exact ?? pack?.plans.find((p) => p.id === goal && fold(p.label) === fold(accusative))
   const world = pack?.title ?? (location.length >= 2 ? capitalize(location) : 'Мир фантазии')
   const idea: Idea = {
     themeId: pack?.id ?? 'custom',
@@ -77,5 +81,5 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     goal: canonical?.id ?? goal,
     mission: canonical?.label ?? cut(mission.length >= 3 ? mission : raw, 80),
   }
-  return { idea, needsReview: !actor || !match || !pack || mission.length > 80 || !canonical }
+  return { idea, needsReview: !actor || !match || !pack || mission.length > 80 || !exact }
 }
