@@ -1,0 +1,10 @@
+{
+  "name": "Искра — создай приключение",
+  "short_name": "Искра",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7f6eb",
+  "theme_color": "#f7f6eb",
+  "icons": [{ "src": "/spark.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
