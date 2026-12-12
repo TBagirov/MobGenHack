@@ -1,0 +1,211 @@
+import { useEffect, useRef, useState } from 'react'
+import { Check, Feather, Sparkles, Trees, Orbit, Waves, Cloud, BookOpen } from 'lucide-react'
+import type { StudioProps, Idea, Theme, GenerationRequest } from '@iskra/contracts'
+import { message, RequestError } from '../../api/client'
+import { Illustration } from '../../art'
+import { Button, Title, ErrorNote } from '../../ui'
+
+function pickTheme(theme: Theme): Pick<Idea, 'themeId' | 'goal' | 'world' | 'mission'> {
+  const first = theme.goals[0]
+  return { themeId: theme.id, world: theme.title, goal: first.id, mission: first.label }
+}
+const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: BookOpen }
+export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
+  const { themes, heroes } = catalog
+  const [idea, setIdea] = useState<Idea>(
+    base?.game.idea ??
+      initial ?? { ...pickTheme(themes[0]), hero: heroes[0].id, heroName: heroes[0].label },
+  )
+  const theme = themes.find((t) => t.id === idea.themeId)
+  const [custom, setCustom] = useState(!theme?.goals.some((g) => g.label === idea.mission))
+  const [text, setText] = useState('')
+  const [review, setReview] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [fallback, setFallback] = useState(false)
+  const active = useRef<AbortController | null>(null)
+  const pending = useRef<GenerationRequest | null>(null)
+  useEffect(() => () => active.current?.abort(), [])
+  function update(patch: Partial<Idea>) {
+    setIdea({ ...idea, ...patch })
+    setError('')
+    pending.current = null
+    setFallback(false)
+  }
+  async function run(mode: 'parse' | 'auto' | 'rules') {
+    const controller = new AbortController()
+    active.current = controller
+    setBusy(true)
+    setError('')
+    try {
+      if (mode === 'parse') {
+        const result = await api.parse({ text })
+        if (!controller.signal.aborted) {
+          update(result.idea)
+          setText('')
+          setReview(result.needsReview)
+        }
+      } else {
+        const data: GenerationRequest =
+          pending.current?.mode === mode
+            ? pending.current
+            : { idea, baseVersionId: base?.versionId, requestId: crypto.randomUUID(), mode }
+        pending.current = data
+        const draft = await api.generate(data, controller.signal)
+        if (!controller.signal.aborted) onReady(draft)
+      }
+    } catch (e) {
+      if (controller.signal.aborted) return
+      if (e instanceof RequestError) pending.current = null
+      setError(message(e))
+      setFallback(mode !== 'parse')
+    } finally {
+      if (active.current === controller) setBusy(false)
+    }
+  }
+  return (
+    <div className="book studio">
+      <div className="art">
+        <Illustration hero={idea.hero} art={theme?.art ?? 'book'} />
+      </div>
+      <section className="page">
+        <Title>{base ? 'Измени игру' : 'Придумай игру'}</Title>
+        <fieldset disabled={busy}>
+          <div className="row tabs">
+            <Button
+              aria-pressed={!custom}
+              onClick={() => {
+                setCustom(false)
+                setText('')
+                if (!theme?.goals.some((g) => g.label === idea.mission))
+                  update(pickTheme(theme ?? themes[0]))
+              }}
+            >
+              <BookOpen />
+              Выбрать
+            </Button>
+            <Button aria-pressed={custom} onClick={() => setCustom(true)}>
+              <Feather />
+              Своя идея
+            </Button>
+          </div>
+          {custom ? (
+            <div className="stack">
+              <label>
+                Расскажи о приключении
+                <textarea
+                  placeholder="Кот ищет колокол в облаках"
+                  maxLength={160}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              </label>
+              {text.trim() ? (
+                <Button disabled={text.trim().length < 3} onClick={() => run('parse')}>
+                  Разобрать идею
+                </Button>
+              ) : (
+                <>
+                  {review && <p role="status">Проверь, верно ли всё получилось.</p>}
+                  <label>
+                    Мир
+                    <input
+                      maxLength={40}
+                      value={idea.world}
+                      onChange={(e) => update({ world: e.target.value, themeId: 'custom' })}
+                    />
+                  </label>
+                  <label>
+                    Герой
+                    <input
+                      maxLength={24}
+                      value={idea.heroName}
+                      onChange={(e) => update({ heroName: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    Цель
+                    <input
+                      maxLength={80}
+                      value={idea.mission}
+                      onChange={(e) => update({ mission: e.target.value })}
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              <h2>Где?</h2>
+              <div className="worlds">
+                {themes.map((t) => {
+                  const Icon = icons[t.art]
+                  return (
+                    <Button
+                      key={t.id}
+                      aria-pressed={theme === t}
+                      onClick={() => update(pickTheme(t))}
+                    >
+                      <Icon />
+                      {t.title}
+                    </Button>
+                  )
+                })}
+              </div>
+              <h2>Кто?</h2>
+              <div className="row heroes">
+                {heroes.map((h) => (
+                  <Button
+                    key={h.id}
+                    aria-pressed={idea.hero === h.id}
+                    onClick={() => update({ hero: h.id, heroName: h.label })}
+                  >
+                    {h.label}
+                  </Button>
+                ))}
+              </div>
+              <h2>Что сделать?</h2>
+              <div className="stack">
+                {theme?.goals.map((g) => (
+                  <Button
+                    className="mission"
+                    key={g.id}
+                    aria-pressed={idea.mission === g.label}
+                    onClick={() => update({ goal: g.id, mission: g.label })}
+                  >
+                    {idea.mission === g.label && <Check />}
+                    {g.label}
+                  </Button>
+                ))}
+              </div>
+            </>
+          )}
+          <ErrorNote error={error} />
+          {!text.trim() && (
+            <Button className="primary create" onClick={() => run('auto')}>
+              <Sparkles />
+              {busy
+                ? 'Придумываем…'
+                : fallback
+                  ? 'Повторить'
+                  : base
+                    ? 'Создать новую версию'
+                    : 'Создать игру'}
+            </Button>
+          )}
+          {fallback && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
+        </fieldset>
+        {busy && (
+          <Button
+            onClick={() => {
+              active.current?.abort()
+              setBusy(false)
+            }}
+          >
+            Отменить
+          </Button>
+        )}
+      </section>
+    </div>
+  )
+}

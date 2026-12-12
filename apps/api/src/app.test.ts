@@ -14,7 +14,7 @@ function start(dbPath = ':memory:', generator = createGenerator()) {
   opened.push(app)
   async function request(path: string, sid = '', payload?: object) {
     return app.inject({
-      url: '/api/v1/' + path,
+      url: `/api/v1/${path}`,
       method: payload ? 'POST' : 'GET',
       cookies: { sid },
       payload,
@@ -43,7 +43,7 @@ it('сохраняет правки, изолирует авторов, повт
   expect(first.statusCode, first.body).toBe(200)
   const v = first.json()
   expect((await request('generations', a, data)).json()).toEqual(v)
-  expect((await request('drafts/' + v.versionId, b)).statusCode).toBe(404)
+  expect((await request(`drafts/${v.versionId}`, b)).statusCode).toBe(404)
   expect((await request('publications', b, { versionId: v.versionId })).statusCode).toBe(404)
   const edit = {
     ...input(),
@@ -64,7 +64,7 @@ it('сохраняет правки, изолирует авторов, повт
   opened.pop()
   const fresh = start(path)
   expect(
-    (await fresh.request('publications/' + pub.publicationId, await fresh.login())).json(),
+    (await fresh.request(`publications/${pub.publicationId}`, await fresh.login())).json(),
   ).toEqual(pub)
 })
 it('блокирует контакты, чужой origin и частые вызовы', async () => {

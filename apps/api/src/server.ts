@@ -9,10 +9,10 @@ const port = Number(process.env.PORT ?? 3000)
 const dev = process.env.npm_lifecycle_event === 'dev'
 const app = buildApp({
   dbPath: resolve(root, process.env.DB_PATH ?? 'data/iskra.sqlite'),
-  origin: dev ? 'http://localhost:5173' : (process.env.APP_ORIGIN ?? 'http://localhost:' + port),
+  origin: dev ? 'http://localhost:5173' : (process.env.APP_ORIGIN ?? `http://localhost:${port}`),
   staticDir: dev ? undefined : resolve(root, 'apps/web/dist'),
   timeout: Number(process.env.GEN_TIMEOUT_MS ?? 12000),
 })
 await app.listen({ port, host: '127.0.0.1' })
-console.log('Искра · http://localhost:' + port)
+console.log(`Искра · http://localhost:${port}`)
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close())

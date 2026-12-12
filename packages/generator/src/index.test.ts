@@ -30,3 +30,15 @@ it('распознаёт мир, героя и цель', () => {
     mission: 'Построить лунный маяк',
   })
 })
+
+it.each([
+  'Лисёнок ищет жемчуг в лесу',
+  'Кот строит мост из нот',
+  'Сова ищет лёд',
+  'Кот ищет колокол в облаках',
+])('принимает свободную цель %s', async (phrase) => {
+  const { idea } = gen.parse(phrase)
+  const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  expect(game.idea).toEqual(idea)
+  expect(game.scenes).toHaveLength(3)
+})
