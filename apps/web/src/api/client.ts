@@ -1,5 +1,6 @@
 import {
   AuthorSchema,
+  TranscriptSchema,
   CatalogSchema,
   InterpretationSchema,
   DraftSchema,
@@ -30,6 +31,10 @@ export function message(e: unknown) {
     GEN_TIMEOUT: 'Не успели собрать игру. Идея сохранилась.',
     GEN_INVALID: 'Не получилось собрать игру. Попробуй ещё раз.',
     GEN_DOWN: 'Сейчас игра не собирается. Выбери шаблон.',
+    NO_SPEECH: 'Не удалось разобрать слова. Скажи ещё раз или напиши.',
+    BAD_AUDIO: 'Не получилось прочитать запись. Напиши идею.',
+    TOO_LARGE: 'Запись слишком длинная. Скажи короткую фразу.',
+    VOICE_DOWN: 'Сейчас не слышу тебя. Напиши или выбери идею.',
     NO_SESSION: 'Выбери ник, чтобы продолжить.',
   }
   return code === 'NETWORK'
@@ -44,12 +49,13 @@ export function createApi(onExpired: () => void = () => {}): Api {
     signal?: AbortSignal,
     method = body ? 'POST' : 'GET',
   ): Promise<T> {
-    const timeout = AbortSignal.timeout(15000)
+    const audio = body instanceof Blob
+    const timeout = AbortSignal.timeout(audio ? 13000 : 15000)
     const res = await fetch(`/api/v1/${path}`, {
       method,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
-      body: body ? JSON.stringify(body) : undefined,
+      headers: body ? { 'Content-Type': audio ? body.type : 'application/json' } : {},
+      body: audio ? body : body ? JSON.stringify(body) : undefined,
     })
     const result = res.status === 204 ? undefined : await res.json()
     if (!res.ok) {
@@ -71,8 +77,6 @@ export function createApi(onExpired: () => void = () => {}): Api {
     feed: (cursor) =>
       request(cursor ? `feed?cursor=${encodeURIComponent(cursor)}` : 'feed', FeedSchema),
     publication: (id) => request(`publications/${encodeURIComponent(id)}`, PublicationSchema),
-    transcribe: async () => {
-      throw new RequestError('VOICE_DOWN')
-    },
+    transcribe: (audio, signal) => request('voice', TranscriptSchema, audio, signal),
   }
 }

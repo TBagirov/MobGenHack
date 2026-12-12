@@ -1,3 +1,4 @@
+import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Feather, Sparkles, Trees, Orbit, Waves, Cloud, BookOpen } from 'lucide-react'
 import type { StudioProps, Idea, Theme, GenerationRequest } from '@iskra/contracts'
@@ -19,6 +20,9 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
   const theme = themes.find((t) => t.id === idea.themeId)
   const [custom, setCustom] = useState(!theme?.goals.some((g) => g.label === idea.mission))
   const [text, setText] = useState('')
+  const [parsedText, setParsedText] = useState('')
+  const [recording, setRecording] = useState(false)
+  const dirty = text.trim() !== parsedText.trim() && Boolean(text.trim())
   const [review, setReview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -32,17 +36,17 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
     pending.current = null
     setFallback(false)
   }
-  async function run(mode: 'parse' | 'auto' | 'rules') {
+  async function run(mode: 'parse' | 'auto' | 'rules', phrase = text) {
     const controller = new AbortController()
     active.current = controller
     setBusy(true)
     setError('')
     try {
       if (mode === 'parse') {
-        const result = await api.parse({ text })
+        const result = await api.parse({ text: phrase })
         if (!controller.signal.aborted) {
           update(result.idea)
-          setText('')
+          setParsedText(phrase)
           setReview(result.needsReview)
         }
       } else {
@@ -70,13 +74,29 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
       </div>
       <section className="page">
         <Title>{base ? 'Измени игру' : 'Придумай игру'}</Title>
-        <fieldset disabled={busy}>
+        {catalog.voiceEnabled && (
+          <VoiceInput
+            api={api}
+            enabled={!busy}
+            onBusy={setRecording}
+            onText={(phrase) => {
+              setCustom(true)
+              setText(phrase)
+              setParsedText('')
+              void run('parse', phrase)
+            }}
+          />
+        )}
+        <fieldset disabled={busy || recording}>
           <div className="row tabs">
             <Button
               aria-pressed={!custom}
               onClick={() => {
                 setCustom(false)
                 setText('')
+                setParsedText('')
+                setError('')
+                setFallback(false)
                 if (!theme?.goals.some((g) => g.label === idea.mission))
                   update(pickTheme(theme ?? themes[0]))
               }}
@@ -100,7 +120,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                   onChange={(e) => setText(e.target.value)}
                 />
               </label>
-              {text.trim() ? (
+              {dirty ? (
                 <Button disabled={text.trim().length < 3} onClick={() => run('parse')}>
                   Разобрать идею
                 </Button>
@@ -181,7 +201,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
             </>
           )}
           <ErrorNote error={error} />
-          {!text.trim() && (
+          {!dirty && (
             <Button className="primary create" onClick={() => run('auto')}>
               <Sparkles />
               {busy
@@ -193,7 +213,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                     : 'Создать игру'}
             </Button>
           )}
-          {fallback && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
+          {fallback && !dirty && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
         </fieldset>
         {busy && (
           <Button

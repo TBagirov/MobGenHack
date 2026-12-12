@@ -9,7 +9,12 @@ export default defineConfig({
   webServer: {
     command: 'npm start',
     url: baseURL + '/api/v1/catalog',
-    env: { PORT: '4297', APP_ORIGIN: baseURL, DB_PATH: 'data/e2e-' + randomUUID() + '.sqlite' },
+    env: {
+      STT_URL: process.env.ISKRA_TEST_WAV ? 'http://127.0.0.1:8100' : '',
+      PORT: '4297',
+      APP_ORIGIN: baseURL,
+      DB_PATH: 'data/e2e-' + randomUUID() + '.sqlite',
+    },
     reuseExistingServer: false,
   },
 })

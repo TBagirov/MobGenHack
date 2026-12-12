@@ -14,6 +14,7 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('')
 export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
   const text = raw
+    .replace(/[,;:]+/gu, ' ')
     .trim()
     .replace(/\s+/gu, ' ')
     .replace(/[.!?]+$/u, '')

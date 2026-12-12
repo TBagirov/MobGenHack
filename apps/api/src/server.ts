@@ -1,3 +1,4 @@
+import { localRecognizer } from './voice'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { existsSync } from 'node:fs'
@@ -8,6 +9,8 @@ if (existsSync(env)) process.loadEnvFile(env)
 const port = Number(process.env.PORT ?? 3000)
 const dev = process.env.npm_lifecycle_event === 'dev'
 const app = buildApp({
+  recognize: process.env.STT_URL ? localRecognizer(process.env.STT_URL) : undefined,
+  voiceTimeout: Number(process.env.STT_TIMEOUT_MS ?? 10000),
   dbPath: resolve(root, process.env.DB_PATH ?? 'data/iskra.sqlite'),
   origin: dev ? 'http://localhost:5173' : (process.env.APP_ORIGIN ?? `http://localhost:${port}`),
   staticDir: dev ? undefined : resolve(root, 'apps/web/dist'),
