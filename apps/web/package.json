@@ -1,0 +1,23 @@
+{
+  "name": "@iskra/web",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {
+    "@iskra/contracts": "*",
+    "@iskra/engine": "*",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.9.0",
+    "lucide-react": "^0.544.0",
+    "@fontsource-variable/nunito": "^5.2.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.3",
+    "vite": "^7.1.5"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  }
+}

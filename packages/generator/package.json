@@ -1,0 +1,10 @@
+{
+  "name": "@iskra/generator",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {
+    "@iskra/contracts": "*"
+  },
+  "exports": "./src/index.ts"
+}
