@@ -69,3 +69,12 @@ it('для поиска и постройки меняются хотя бы д�
     ).length,
   ).toBeGreaterThanOrEqual(2)
 })
+
+it('предлагает исправление падежа только для известной цели и просит его проверить', () => {
+  const result = gen.parse('Сова ищет, жемчужина, в океане.')
+  expect(result.idea.mission).toBe('Найти жемчужину')
+  expect(result.needsReview).toBe(true)
+  expect(gen.parse('Кот ищет жемчужная корона в океане').idea.mission).toBe(
+    'Найти жемчужная корона',
+  )
+})
