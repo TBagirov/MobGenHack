@@ -1,0 +1,107 @@
+import { z } from 'zod'
+export type * from '../../../spec/v1'
+
+const id = z.uuidv4()
+const text = (min: number, max: number) =>
+  z
+    .string()
+    .trim()
+    .refine((s) => [...s].length >= min && [...s].length <= max)
+const hero = z.enum(['fox', 'robot', 'cat', 'owl'])
+const art = z.enum(['forest', 'space', 'ocean', 'sky', 'book'])
+const goal = z.enum(['find', 'rescue', 'build'])
+const theme = z.string().regex(/^[a-z0-9-]{1,32}$/)
+export const IdeaSchema = z.strictObject({
+  themeId: theme,
+  world: text(2, 40),
+  hero,
+  heroName: text(2, 24),
+  goal,
+  mission: text(3, 80),
+})
+const choice = z.strictObject({
+  label: text(2, 44),
+  feedback: text(3, 100),
+  stars: z.union([z.literal(0), z.literal(1)]),
+})
+const scene = z
+  .strictObject({ text: text(8, 160), hint: text(3, 90), choices: z.tuple([choice, choice]) })
+  .refine(({ choices: [a, b] }) => a.label !== b.label && a.stars !== b.stars)
+export const StorySchema = z.strictObject({
+  title: text(3, 48),
+  scenes: z
+    .tuple([scene, scene, scene])
+    .refine(
+      (s) =>
+        new Set(s.map((v) => v.text)).size === 3 &&
+        new Set(s.map((v) => v.choices[0].stars)).size === 2,
+    ),
+  endings: z
+    .strictObject({ win: text(4, 130), retry: text(4, 130) })
+    .refine((e) => e.win !== e.retry),
+})
+export const GameSchema = StorySchema.extend({ schemaVersion: z.literal(1), idea: IdeaSchema, art })
+export const GenerationRequestSchema = z.strictObject({
+  idea: IdeaSchema,
+  baseVersionId: id.optional(),
+  requestId: id,
+  mode: z.enum(['auto', 'rules']),
+})
+export const DraftSchema = z.strictObject({
+  gameId: id,
+  versionId: id,
+  revision: z.int().positive(),
+  source: z.enum(['rules', 'ollama']),
+  game: GameSchema,
+})
+export const CardSchema = z.strictObject({
+  publicationId: id,
+  title: text(3, 48),
+  nickname: text(2, 32),
+  art,
+  hero,
+  revision: z.int().positive(),
+  publishedAt: z.iso.datetime(),
+})
+export const PublicationSchema = CardSchema.extend({ game: GameSchema })
+export const FeedSchema = z.strictObject({
+  items: z.array(CardSchema),
+  nextCursor: z.string().nullable(),
+})
+export const AuthorSchema = z.strictObject({ id, nickname: text(2, 32) })
+export const InterpretationSchema = z.strictObject({ idea: IdeaSchema, needsReview: z.boolean() })
+export const CatalogSchema = z.strictObject({
+  themes: z
+    .array(
+      z.strictObject({
+        id: theme,
+        title: text(2, 40),
+        art,
+        goals: z.array(z.strictObject({ id: goal, label: text(3, 80) })).length(3),
+      }),
+    )
+    .min(1),
+  heroes: z.array(z.strictObject({ id: hero, label: text(2, 24) })).min(1),
+  nicknames: z.array(text(2, 32)).min(2),
+  voiceEnabled: z.boolean(),
+})
+export const ApiErrorSchema = z.strictObject({
+  code: z.enum([
+    'INVALID',
+    'CONTENT',
+    'NO_SESSION',
+    'NOT_FOUND',
+    'CONFLICT',
+    'TOO_LARGE',
+    'BAD_AUDIO',
+    'NO_SPEECH',
+    'LIMIT',
+    'GEN_INVALID',
+    'GEN_TIMEOUT',
+    'GEN_DOWN',
+    'VOICE_DOWN',
+    'INTERNAL',
+  ]),
+  requestId: id,
+  retryAfterSec: z.int().positive().optional(),
+})
