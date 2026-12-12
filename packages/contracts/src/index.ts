@@ -105,3 +105,36 @@ export const ApiErrorSchema = z.strictObject({
   requestId: id,
   retryAfterSec: z.int().positive().optional(),
 })
+
+export const TranscriptSchema = z.strictObject({ text: text(3, 160) })
+const sceneTemplate = z
+  .strictObject({
+    text: text(8, 120),
+    hint: text(3, 90),
+    yes: text(2, 44),
+    no: text(2, 44),
+    good: text(3, 100),
+    bad: text(3, 100),
+  })
+  .refine((v) => v.yes !== v.no)
+const planSchema = z.strictObject({
+  id: goal,
+  label: text(3, 80),
+  title: text(3, 48),
+  win: text(4, 130),
+  scenes: z
+    .array(sceneTemplate)
+    .length(3)
+    .refine((rows) => new Set(rows.map((s) => s.text)).size === 3),
+})
+export const ThemePackSchema = z.strictObject({
+  id: theme.refine((v) => v !== 'custom'),
+  title: text(2, 40),
+  art,
+  aliases: z.array(text(2, 40)).min(1),
+  plans: z
+    .array(planSchema)
+    .length(3)
+    .refine((rows) => new Set(rows.map((p) => p.id)).size === 3),
+})
+export type ThemePack = z.infer<typeof ThemePackSchema>

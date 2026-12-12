@@ -42,3 +42,39 @@ it.each([
   expect(game.idea).toEqual(idea)
   expect(game.scenes).toHaveLength(3)
 })
+
+it('сохраняет свободное имя, материал и задачу', async () => {
+  const { idea, needsReview } = gen.parse('Пусть барсук соберёт мост из нот')
+  expect(needsReview).toBe(true)
+  expect(idea).toMatchObject({ heroName: 'Барсук', goal: 'build', mission: 'Собрать мост из нот' })
+  const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  expect(game.scenes[0].text).toContain('ноты')
+  expect(game.scenes[2].text).toContain('берегами')
+})
+it('учитывает букву ё и не путает совёнка с героем', () => {
+  expect(gen.parse('В лесу лисенок помогает совенку вернуться в гнездо.').idea).toMatchObject({
+    hero: 'fox',
+    themeId: 'forest',
+    mission: 'Помочь совёнку вернуться в гнездо',
+  })
+})
+it('для поиска и постройки меняются хотя бы две задачи при том же герое', async () => {
+  const make = async (phrase: string) =>
+    (await gen.build(gen.parse(phrase).idea, 'rules', 'a', new AbortController().signal)).game
+  const a = await make('Робот ищет звёздную карту в космосе')
+  const b = await make('Робот строит лунный маяк в космосе')
+  expect(
+    a.scenes.filter(
+      (s, i) => s.text !== b.scenes[i].text && s.choices[0].label !== b.scenes[i].choices[0].label,
+    ).length,
+  ).toBeGreaterThanOrEqual(2)
+})
+
+it('предлагает исправление падежа только для известной цели и просит его проверить', () => {
+  const result = gen.parse('Сова ищет, жемчужина, в океане.')
+  expect(result.idea.mission).toBe('Найти жемчужину')
+  expect(result.needsReview).toBe(true)
+  expect(gen.parse('Кот ищет жемчужная корона в океане').idea.mission).toBe(
+    'Найти жемчужная корона',
+  )
+})
