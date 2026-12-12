@@ -1,0 +1,41 @@
+{
+  "name": "@iskra/root",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {},
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0 <23"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"npm run dev -w @iskra/api\" \"npm run dev -w @iskra/web\"",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint apps packages e2e",
+    "format": "biome format --write apps packages e2e",
+    "test": "vitest run",
+    "test:engine": "vitest run packages/engine",
+    "test:api": "vitest run apps/api",
+    "test:gen": "vitest run packages/generator",
+    "test:web": "vitest run apps/web",
+    "build": "npm run typecheck && npm run build -w @iskra/web",
+    "start": "tsx apps/api/src/server.ts",
+    "e2e": "playwright test",
+    "check": "npm run lint && npm test && npm run build && node spec/check.mjs",
+    "journal": "git log -25 --date=short --pretty=format:\"%h %ad %an %s\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@playwright/test": "^1.55.1",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "concurrently": "^9.2.0",
+    "typescript": "~5.9.2",
+    "vitest": "^3.2.6"
+  }
+}
