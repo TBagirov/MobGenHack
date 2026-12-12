@@ -1,3 +1,4 @@
+import { registerVoice, type Recognize } from './voice'
 import Fastify, { type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import assets from '@fastify/static'
@@ -21,6 +22,8 @@ type Options = {
   now?: () => number
   generator?: Generator
   timeout?: number
+  recognize?: Recognize
+  voiceTimeout?: number
 }
 const id = z.uuidv4()
 const params = z.object({ id })
@@ -40,7 +43,7 @@ export function buildApp(options: Options) {
       'Рыжий Шмель',
       'Звёздный Ёж',
     ],
-    voiceEnabled: false,
+    voiceEnabled: Boolean(options.recognize),
   })
   const limit = createLimiter(now)
   const busy = new Set<string>()
@@ -73,6 +76,12 @@ export function buildApp(options: Options) {
         reply.header('Cache-Control', 'no-store')
         if (req.method !== 'GET' && req.headers.origin && req.headers.origin !== options.origin)
           throw new Failure(400, 'INVALID')
+      })
+      registerVoice(api, {
+        authorize: (req) => auth(req).id,
+        limit: (id) => limit(`voice:${id}`, 6),
+        recognize: options.recognize,
+        timeout: options.voiceTimeout,
       })
       api.get('/catalog', async () => catalog)
       api.get('/session', async (req) => auth(req))
