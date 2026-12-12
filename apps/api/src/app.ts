@@ -1,3 +1,4 @@
+import { registerVoice, type Recognize } from './voice'
 import Fastify, { type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import assets from '@fastify/static'
@@ -7,11 +8,11 @@ import {
   type Generator,
   GenerationRequestSchema,
   CatalogSchema,
-  GameSchema,
   InterpretationSchema,
 } from '@iskra/contracts'
 import { createGenerator, heroes } from '@iskra/generator'
 import { Failure, createLimiter, checkContent } from './policy'
+import { generateChecked } from './generation'
 import { openStore, digest } from './store'
 
 type Options = {
@@ -21,6 +22,8 @@ type Options = {
   now?: () => number
   generator?: Generator
   timeout?: number
+  recognize?: Recognize
+  voiceTimeout?: number
 }
 const id = z.uuidv4()
 const params = z.object({ id })
@@ -40,7 +43,7 @@ export function buildApp(options: Options) {
       'Рыжий Шмель',
       'Звёздный Ёж',
     ],
-    voiceEnabled: false,
+    voiceEnabled: Boolean(options.recognize),
   })
   const limit = createLimiter(now)
   const busy = new Set<string>()
@@ -73,6 +76,12 @@ export function buildApp(options: Options) {
         reply.header('Cache-Control', 'no-store')
         if (req.method !== 'GET' && req.headers.origin && req.headers.origin !== options.origin)
           throw new Failure(400, 'INVALID')
+      })
+      registerVoice(api, {
+        authorize: (req) => auth(req).id,
+        limit: (id) => limit(`voice:${id}`, 6),
+        recognize: options.recognize,
+        timeout: options.voiceTimeout,
       })
       api.get('/catalog', async () => catalog)
       api.get('/session', async (req) => auth(req))
@@ -108,7 +117,7 @@ export function buildApp(options: Options) {
       api.post('/generations', async (req) => {
         const { id: author } = auth(req)
         const input = GenerationRequestSchema.parse(req.body)
-        const { idea, requestId, mode, baseVersionId } = input
+        const { idea, requestId, baseVersionId } = input
         const hash = digest(JSON.stringify(input))
         const prior = db.replay(author, requestId, hash)
         if (prior) return prior
@@ -123,37 +132,20 @@ export function buildApp(options: Options) {
         const base = baseVersionId ? db.draft(author, baseVersionId) : undefined
         const gameId = base?.gameId ?? randomUUID()
         busy.add(author)
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), options.timeout ?? 12000)
         try {
-          const result = await Promise.race([
-            generator.build(idea, mode, gameId, controller.signal),
-            new Promise<never>((_, reject) =>
-              controller.signal.addEventListener(
-                'abort',
-                () => reject(new Failure(504, 'GEN_TIMEOUT')),
-                { once: true },
-              ),
-            ),
-          ])
-          const game = GameSchema.parse(result.game)
-          if (JSON.stringify(game.idea) !== JSON.stringify(idea))
-            throw new Failure(502, 'GEN_INVALID')
-          checkContent(game)
+          const generated = await generateChecked(
+            generator,
+            input,
+            gameId,
+            options.timeout ?? 12000,
+          )
           return db.save(author, requestId, hash, {
             gameId,
             versionId: randomUUID(),
             revision: (base?.revision ?? 0) + 1,
-            game,
-            source: result.source,
+            ...generated,
           })
-        } catch (err) {
-          if (controller.signal.aborted) throw new Failure(504, 'GEN_TIMEOUT')
-          if (err instanceof Failure && err.code === 'CONFLICT') throw err
-          if ((err as { code?: string })?.code === 'GEN_DOWN') throw new Failure(503, 'GEN_DOWN')
-          throw new Failure(502, 'GEN_INVALID')
         } finally {
-          clearTimeout(timer)
           busy.delete(author)
         }
       })

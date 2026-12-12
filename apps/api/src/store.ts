@@ -1,3 +1,4 @@
+import { migrate } from './migrations'
 import Database from 'better-sqlite3'
 import { randomUUID, createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
@@ -21,15 +22,12 @@ export function openStore(path: string) {
   const db = new Database(path)
   db.pragma('foreign_keys=ON')
   db.pragma('journal_mode=WAL')
-  db.exec(`
- CREATE TABLE IF NOT EXISTS authors(id TEXT PRIMARY KEY, nickname TEXT NOT NULL);
- CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, author TEXT REFERENCES authors(id), expires INTEGER);
- CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, author TEXT REFERENCES authors(id));
- CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY, gameId TEXT REFERENCES games(id), revision INTEGER NOT NULL, source TEXT, body TEXT, UNIQUE(gameId,revision));
- CREATE TABLE IF NOT EXISTS requests(author TEXT REFERENCES authors(id), key TEXT, hash TEXT, version TEXT REFERENCES versions(id), PRIMARY KEY(author,key));
- CREATE TABLE IF NOT EXISTS publications(id TEXT PRIMARY KEY, version TEXT UNIQUE REFERENCES versions(id), body TEXT NOT NULL, publishedAt TEXT);
- CREATE INDEX IF NOT EXISTS timeline ON publications(publishedAt DESC,id DESC);
- `)
+  try {
+    migrate(db)
+  } catch (err) {
+    db.close()
+    throw err
+  }
   function current(gameId: string) {
     return (
       (
@@ -47,7 +45,14 @@ export function openStore(path: string) {
       .get(author, id) as (Omit<Draft, 'game'> & { body: string }) | undefined
     if (!row) throw missing()
     const { body, ...fields } = row
-    return { ...fields, game: GameSchema.parse(JSON.parse(body)) }
+    let game: Draft['game']
+    try {
+      game = GameSchema.parse(JSON.parse(body))
+    } catch {
+      throw new Failure(500, 'INTERNAL')
+    }
+    checkContent(game)
+    return { ...fields, game }
   }
   function replay(author: string, key: string, hash: string) {
     const row = db
@@ -97,7 +102,6 @@ export function openStore(path: string) {
     }),
     publish: db.transaction((author: Author, version: string, now: number): Publication => {
       const { game, revision } = draft(author.id, version)
-      checkContent(game)
       const existing = db.prepare('SELECT body FROM publications WHERE version=?').get(version)
       if (existing) return decode(existing)
       const snapshot = PublicationSchema.parse({

@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3'
 import { it, expect, afterEach } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -9,8 +10,8 @@ import { checkContent } from './policy'
 const origin = 'http://localhost:3000'
 const opened: ReturnType<typeof buildApp>[] = []
 const temp: string[] = []
-function start(dbPath = ':memory:', generator = createGenerator()) {
-  const app = buildApp({ dbPath, origin, generator, timeout: 80 })
+function start(dbPath = ':memory:', generator = createGenerator(), now = Date.now) {
+  const app = buildApp({ dbPath, origin, generator, now, timeout: 80 })
   opened.push(app)
   async function request(path: string, sid = '', payload?: object) {
     return app.inject({
@@ -107,4 +108,168 @@ it('таймаут и неверный ответ не создают части
   expect((await request('generations', author, input())).statusCode).toBe(502)
   gen.build = build
   expect((await request('generations', author, input())).statusCode).toBe(200)
+})
+
+function testDatabase() {
+  const dir = mkdtempSync(join(tmpdir(), 'iskra-storage-'))
+  temp.push(dir)
+  return join(dir, 'test.sqlite')
+}
+it('перепроверяет изменённое содержимое и структуру перед публикацией', async () => {
+  const path = testDatabase()
+  const { login, request } = start(path)
+  const sid = await login()
+  const { versionId, game } = (await request('generations', sid, input())).json()
+  const db = new Database(path)
+  try {
+    const change = db.prepare('UPDATE versions SET body=? WHERE id=?')
+    game.scenes[1].choices[0].feedback = 'https://example.invalid'
+    change.run(JSON.stringify(game), versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
+    expect((await request(`drafts/${versionId}`, sid)).statusCode).toBe(422)
+    change.run('{"scenes":[]}', versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('INTERNAL')
+    expect((await request('feed', sid)).json().items).toEqual([])
+  } finally {
+    db.close()
+  }
+})
+it('сбой записи откатывает транзакцию и не маскируется ошибкой генератора', async () => {
+  const path = testDatabase()
+  const { login, request } = start(path)
+  const sid = await login()
+  const db = new Database(path)
+  try {
+    db.exec(
+      "CREATE TRIGGER broken BEFORE INSERT ON requests BEGIN SELECT RAISE(ABORT,'storage-test'); END",
+    )
+    const data = input()
+    const response = await request('generations', sid, data)
+    expect(response.statusCode).toBe(500)
+    expect(response.json().code).toBe('INTERNAL')
+    expect(response.body).not.toContain('storage-test')
+    expect(db.prepare('SELECT count(*) AS n FROM versions').get()).toEqual({ n: 0 })
+    db.exec('DROP TRIGGER broken')
+    expect((await request('generations', sid, data)).statusCode).toBe(200)
+  } finally {
+    db.close()
+  }
+})
+it('не допускает две правки одной базы, сохраняет снимки и ответы при повторе', async () => {
+  const gen = createGenerator()
+  const { login, request } = start(':memory:', gen)
+  const sid = await login()
+  const v1 = (await request('generations', sid, input())).json()
+  const pub1 = (await request('publications', sid, { versionId: v1.versionId })).json()
+  const data = {
+    ...input(),
+    baseVersionId: v1.versionId,
+    idea: { ...idea, hero: 'fox', heroName: 'Лисёнок' },
+  }
+  const [one, two] = await Promise.all([
+    request('generations', sid, data),
+    request('generations', sid, { ...data, requestId: randomUUID() }),
+  ])
+  expect([one.statusCode, two.statusCode].sort()).toEqual([200, 409])
+  const v2 = (one.statusCode === 200 ? one : two).json()
+  expect(v2.revision).toBe(2)
+  const pub2 = (await request('publications', sid, { versionId: v2.versionId })).json()
+  expect(pub2.publicationId).not.toEqual(pub1.publicationId)
+  expect((await request(`publications/${pub1.publicationId}`, sid)).json()).toEqual(pub1)
+  expect((await request('publications', sid, { versionId: v2.versionId })).json()).toEqual(pub2)
+  expect((await request('feed', sid)).json().items).toHaveLength(2)
+})
+it('после потери ответа и рестарта не создаёт дубликаты', async () => {
+  const path = testDatabase()
+  const first = start(path)
+  const sid = await first.login()
+  const data = input()
+  const draft = (await first.request('generations', sid, data)).json()
+  await first.request('publications', sid, { versionId: draft.versionId })
+  await first.app.close()
+  opened.pop()
+  const { request, login } = start(path)
+  expect((await request('generations', sid, data)).json()).toEqual(draft)
+  expect((await request('generations', sid, { ...data, mode: 'auto' })).statusCode).toBe(409)
+  const pub = (await request('publications', sid, { versionId: draft.versionId })).json()
+  const other = await login()
+  const feed = (await request('feed', other)).json()
+  expect(feed.items.map((item: { publicationId: string }) => item.publicationId)).toEqual([
+    pub.publicationId,
+  ])
+  expect((await request(`drafts/${draft.versionId}`, other)).statusCode).toBe(404)
+})
+it('границы окна запросов, срока действия сессии и выход', async () => {
+  let time = 0
+  const { login, request, app } = start(':memory:', createGenerator(), () => time)
+  const sid = await login()
+  for (let n = 0; n < 6; n++)
+    expect((await request('generations', sid, input())).statusCode).toBe(200)
+  time = 59999
+  expect((await request('generations', sid, input())).headers['retry-after']).toBe('1')
+  time++
+  expect((await request('generations', sid, input())).statusCode).toBe(200)
+  time = 604800000
+  expect((await request('session', sid)).statusCode).toBe(401)
+  const next = await login()
+  expect((await request('session', next)).statusCode).toBe(200)
+  for (let n = 0; n < 2; n++)
+    expect(
+      (await app.inject({ method: 'DELETE', url: '/api/v1/session', cookies: { sid: next } }))
+        .statusCode,
+    ).toBe(204)
+  expect((await request('feed', next)).statusCode).toBe(401)
+})
+it('у 21 публикации в одну миллисекунду нет пропусков и дублей', async () => {
+  const { request, login } = start(':memory:', createGenerator(), () => 1000)
+  const ids: string[] = []
+  let sid = ''
+  for (let i = 0; i < 21; i++) {
+    if (i % 6 === 0) sid = await login()
+    const { versionId } = (await request('generations', sid, input())).json()
+    const result = await request('publications', sid, { versionId })
+    expect(result.statusCode).toBe(200)
+    ids.push(result.json().publicationId)
+  }
+  const first = (await request('feed', sid)).json()
+  expect(first.items).toHaveLength(20)
+  const last = (await request(`feed?cursor=${first.nextCursor}`, sid)).json()
+  expect(last.nextCursor).toBeNull()
+  expect([...first.items, ...last.items].map((x) => x.publicationId)).toEqual(ids.sort().reverse())
+  expect((await request(`feed?cursor=${randomUUID()}`, sid)).statusCode).toBe(400)
+})
+it('запрещает редактирование чужого черновика и подстановку игры в публикацию', async () => {
+  const { request, login } = start()
+  const a = await login(),
+    b = await login()
+  const { versionId, game } = (await request('generations', a, input())).json()
+  expect(
+    (await request('generations', b, { ...input(), baseVersionId: versionId })).statusCode,
+  ).toBe(404)
+  expect((await request('publications', a, { versionId, game })).statusCode).toBe(400)
+  expect((await request('feed', b)).json().items).toEqual([])
+})
+
+it('миграция старой базы не стирает игры и отказывается от неизвестной версии', async () => {
+  const path = testDatabase()
+  const first = start(path)
+  const sid = await first.login()
+  const original = (await first.request('generations', sid, input())).json()
+  await first.app.close()
+  opened.pop()
+  const legacy = new Database(path)
+  legacy.pragma('user_version=0')
+  legacy.close()
+  const upgraded = start(path)
+  expect((await upgraded.request(`drafts/${original.versionId}`, sid)).json()).toEqual(original)
+  await upgraded.app.close()
+  opened.pop()
+  const future = new Database(path)
+  try {
+    expect(future.pragma('user_version', { simple: true })).toBe(1)
+    future.pragma('user_version=2')
+    expect(() => start(path)).toThrow('Неизвестная версия')
+  } finally {
+    future.close()
+  }
 })
