@@ -6,6 +6,8 @@ import {
   type Generator,
   type Idea,
   type Scene,
+  type SearchScene,
+  type ThemePack,
 } from '@iskra/contracts'
 import { freePlan } from './free'
 import { parseIdea } from './parse'
@@ -20,6 +22,10 @@ export function loadThemes(dir: URL) {
   return packs
 }
 const packs = loadThemes(new URL('../themes/', import.meta.url))
+type SceneTemplate = ThemePack['plans'][number]['scenes'][number]
+function isSearchTemplate(scene: SceneTemplate): scene is Extract<SceneTemplate, { items: unknown[] }> {
+  return 'items' in scene
+}
 function buildScenes(idea: Idea, seed: string) {
   const pack = packs.find((p) => p.id === idea.themeId)
   const plan = pack?.plans.find((p) => p.id === idea.goal)
@@ -28,17 +34,33 @@ function buildScenes(idea: Idea, seed: string) {
   const selected = exact && plan ? plan : freePlan(idea)
   const source = selected.scenes
   const side = seed.charCodeAt(0) % 2
-  const scenes = source.map(({ text, hint, yes, no, good, bad }, index): Scene => {
+  const hasSearch = isSearchTemplate(source[0])
+  const scenes = source.map((template, index) => {
+    if (isSearchTemplate(template)) {
+      const search: SearchScene = {
+        text: index === 0 ? `${idea.heroName} начинает путь. ${template.text}` : template.text,
+        hint: template.hint,
+        items: template.items,
+        complete: template.complete,
+        skip: template.skip,
+      }
+      return search
+    }
+    const { text, hint, yes, no, good, bad } = template
     const choices: Scene['choices'] = [
       { label: yes, feedback: good, stars: 1 },
       { label: no, feedback: bad, stars: 0 },
     ]
     if (index % 2 === side) choices.reverse()
-    return { text: index === 0 ? `${idea.heroName} начинает путь. ${text}` : text, hint, choices }
+    return {
+      text: index === 0 ? `${idea.heroName} начинает путь. ${text}` : text,
+      hint,
+      choices,
+    } satisfies Scene
   })
   return GameSchema.parse({
     idea,
-    schemaVersion: 1,
+    schemaVersion: hasSearch ? 2 : 1,
     art: pack?.art ?? 'book',
     title: selected.title,
     scenes,

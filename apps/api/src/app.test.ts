@@ -273,3 +273,61 @@ it('миграция старой базы не стирает игры и от�
     future.close()
   }
 })
+
+it('формат v2: сохранение, чтение, модерация и публикация поисковой сцены', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const owlIdea = createGenerator().parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: owlIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  expect(draft.game.schemaVersion).toBe(2)
+  expect('items' in draft.game.scenes[0]).toBe(true)
+  // чтение черновика и публикация v2
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(200)
+  expect(read.json().game.schemaVersion).toBe(2)
+  const pub = await request('publications', sid, { versionId: draft.versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect(pub.json().game.schemaVersion).toBe(2)
+  expect('items' in pub.json().game.scenes[0]).toBe(true)
+})
+
+it('формат v2: контент с контактом в поисковых полях отклоняется (422)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iskra-'))
+  temp.push(dir)
+  const path = join(dir, 'test.sqlite')
+  const { request, login } = start(path)
+  const sid = await login()
+  const owlIdea = createGenerator().parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: owlIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  const db = new Database(path)
+  const change = db.prepare('UPDATE versions SET body=? WHERE id=?')
+  const game = draft.game
+  game.scenes[0].items[0].label = 'https://example.invalid'
+  change.run(JSON.stringify(game), draft.versionId)
+  db.close()
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(422)
+})
+
+it('регрессия v1: снимок schemaVersion=1 читается и публикуется без изменений', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const v1 = createGenerator().parse('Робот ищет звёздную карту в космосе').idea
+  const gen = await request('generations', sid, { idea: v1, requestId: randomUUID(), mode: 'rules' })
+  expect(gen.json().game.schemaVersion).toBe(1)
+  const pub = await request('publications', sid, { versionId: gen.json().versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect(pub.json().game.schemaVersion).toBe(1)
+})

@@ -40,7 +40,40 @@ export const StorySchema = z.strictObject({
     .strictObject({ win: text(4, 130), retry: text(4, 130) })
     .refine((e) => e.win !== e.retry),
 })
-export const GameSchema = StorySchema.extend({ schemaVersion: z.literal(1), idea: IdeaSchema, art })
+/** Поисковая сцена (v2): предметы из разрешённых локальных изображений, координаты 0–100. */
+const searchItem = z.strictObject({
+  id: z.enum(['feather']),
+  label: text(2, 44),
+  x: z.number().finite().min(0).max(100),
+  y: z.number().finite().min(0).max(100),
+})
+const searchScene = z
+  .strictObject({
+    text: text(8, 160),
+    hint: text(3, 90),
+    items: z.array(searchItem).min(2).max(5),
+    complete: text(3, 100),
+    skip: text(3, 100),
+  })
+  .refine((s) => {
+    const points = s.items.map((item) => `${item.x},${item.y}`)
+    return new Set(points).size === points.length
+  })
+/** Формат v2: поисковая сцена только первой, затем две сцены выбора. */
+const storyV2 = z.strictObject({
+  title: text(3, 48),
+  scenes: z.tuple([searchScene, scene, scene]).refine((s) => new Set(s.map((v) => v.text)).size === 3),
+  endings: z
+    .strictObject({ win: text(4, 130), retry: text(4, 130) })
+    .refine((e) => e.win !== e.retry),
+})
+export const GameV1Schema = StorySchema.extend({
+  schemaVersion: z.literal(1),
+  idea: IdeaSchema,
+  art,
+})
+export const GameV2Schema = storyV2.extend({ schemaVersion: z.literal(2), idea: IdeaSchema, art })
+export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
   baseVersionId: id.optional(),
@@ -107,6 +140,28 @@ export const ApiErrorSchema = z.strictObject({
 })
 
 export const TranscriptSchema = z.strictObject({ text: text(3, 160) })
+/** Шаблон поисковой сцены темы (v2): предметы, complete и skip вместо yes/no/good/bad. */
+const searchTemplate = z.strictObject({
+  text: text(8, 120),
+  hint: text(3, 90),
+  items: z
+    .array(
+      z.strictObject({
+        id: z.enum(['feather']),
+        label: text(2, 44),
+        x: z.number().finite().min(0).max(100),
+        y: z.number().finite().min(0).max(100),
+      }),
+    )
+    .min(2)
+    .max(5)
+    .refine((items) => {
+      const points = items.map((item) => `${item.x},${item.y}`)
+      return new Set(points).size === points.length
+    }),
+  complete: text(3, 100),
+  skip: text(3, 100),
+})
 const sceneTemplate = z
   .strictObject({
     text: text(8, 120),
@@ -123,7 +178,7 @@ const planSchema = z.strictObject({
   title: text(3, 48),
   win: text(4, 130),
   scenes: z
-    .array(sceneTemplate)
+    .array(z.union([sceneTemplate, searchTemplate]))
     .length(3)
     .refine((rows) => new Set(rows.map((s) => s.text)).size === 3),
 })
