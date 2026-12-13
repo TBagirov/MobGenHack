@@ -19,16 +19,19 @@ function collect(item: unknown): string[] {
   if (item && typeof item === 'object') return Object.values(item).flatMap(collect)
   return []
 }
+// Общий признак домена по исходному тексту: слово.буквы без пробела после точки.
+// Список выше ловит склеенные/замаскированные формы, а этот — любую зону (example.edu).
+const domain = /[\p{L}\d-]+\.[\p{L}]{2,24}(?![\p{L}\d-])/u
 export function checkContent(value: unknown) {
-  const text = collect(value)
-    .join(' ')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\p{Cf}/gu, '')
-    .replace(/[。｡]/gu, '.')
-    .replace(/\s*\.\s*/gu, '.')
+  const raw = collect(value).join(' ').normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '')
+  const text = raw.replace(/[。｡]/gu, '.').replace(/\s*\.\s*/gu, '.')
   const compact = text.replace(/\s+/gu, '')
-  if (contact.test(text) || contact.test(compact) || unsuitable.test(compact))
+  if (
+    contact.test(text) ||
+    contact.test(compact) ||
+    domain.test(raw) ||
+    unsuitable.test(compact)
+  )
     throw new Failure(422, 'CONTENT')
 }
 

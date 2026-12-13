@@ -32,6 +32,7 @@ it.each([
   'ftp://example.test',
   '//example.edu/путь',
   '<!--Лис-->',
+  'example.edu',
 ])('отклоняет строку %s', (s) => expect(() => checkContent(s)).toThrow('CONTENT'))
 it('обнаруживает разнесённые по полям контакты', () => {
   expect(() => checkContent({ text: '123 45', nested: [{ answer: '67 89' }] })).toThrow('CONTENT')
