@@ -47,3 +47,4 @@ npm start
 - [Архитектура и HTTP](spec/CONTRACT.md), [типы v1](spec/v1.ts), [примеры](spec/games.json)
 - [Генерация и голос](spec/GENERATION.md)
 - [Матрица проверок](spec/TESTS.csv), [фактические результаты](docs/qa/results.csv), [защита](spec/DEMO.md)
+- [Презентация, резервное видео и отчёт о прогонах](docs/pitch/README.md)

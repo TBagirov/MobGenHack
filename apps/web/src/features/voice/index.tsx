@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Mic, Square } from 'lucide-react'
 import type { VoiceProps } from '@iskra/contracts'
 import { Button, ErrorNote } from '../../ui'
@@ -22,12 +22,22 @@ export function VoiceInput({
     const id = window.setInterval(() => setSeconds((n) => Math.max(0, n - 1)), 1000)
     return () => window.clearInterval(id)
   }, [phase])
-  function cancel() {
+  const cancel = useCallback(() => {
     session.current?.abort()
     session.current = null
     setPhase('ready')
     onBusy(false)
-  }
+  }, [onBusy])
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.visibilityState === 'hidden' && session.current) {
+        cancel()
+        setError('Запись остановлена. Скажи идею ещё раз или напиши её.')
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [cancel])
   async function start() {
     if (session.current) return
     const controller = new AbortController()
