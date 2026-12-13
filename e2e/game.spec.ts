@@ -333,7 +333,11 @@ async function collectSceneTexts(p: Page) {
   let mission = ''
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
-    scenes.push((await p.locator('section.page > p').first().textContent()) ?? '')
+    const text = (await p.locator('section.page > p').first().textContent()) ?? ''
+    const answers = await p
+      .locator('.choice')
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()).sort())
+    scenes.push(`${text} || ${answers.join('|')}`)
     if (i === 1) mission = (await p.locator('section.page small').first().textContent()) ?? ''
     if ((await p.locator('.search-scene').count()) > 0) {
       for (const target of await p.locator('.search-item').all()) await target.click()
