@@ -16,11 +16,14 @@ function terrain(world: string, goal: Idea['goal']): Task {
     build: 'За дверью лежат инструменты',
   }
   const rev = Array.from(world).reverse().join('')
+  // неверный вариант = верный с последней буквой «?»: множества ответов двух разных миров
+  // не совпадают даже для зеркальных названий (переворот инъективен)
+  const wrong = (right: string) => `«${right.slice(0, -1)}?»`
   return task(
     `${destination[goal]}. На двери написано «${world}». Прочитай слово наоборот.`,
     'Возьми буквы с конца.',
     `«${rev}»`,
-    rev === world ? `«${Array.from(world).join(' ')}»` : `«${world}»`,
+    wrong(rev),
     'Дверь открылась!',
     `Наоборот: «${rev}».`,
   )
@@ -33,7 +36,7 @@ export function freePlan({ world, mission, goal }: Idea) {
     `Ищем ${mission.slice(0, 40)}. На воротах табличка «${world}». Прочитай слово.`,
     'Читай по буквам слева направо.',
     `«${world}»`,
-    `«${world.split('').join('.')}»`,
+    `«${world.slice(0, -1)}?»`,
     'Табличка прочитана!',
     `Написано «${world}».`,
   )
@@ -66,14 +69,7 @@ export function freePlan({ world, mission, goal }: Idea) {
     return {
       title: label,
       scenes: [
-        task(
-          'Слева за холмом мигает огонёк. Это сигнал о помощи! Справа тихо.',
-          'Следуй за огоньком.',
-          'Идти налево',
-          'Идти направо',
-          'Сигнал стал ярче.',
-          'Сигнал пропал. Повернём налево.',
-        ),
+        worldTask,
         gate,
         task(
           'До дома ведут два пути. На коротком тропинку затопило, на длинном сухо.',
