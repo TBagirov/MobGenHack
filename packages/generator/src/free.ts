@@ -18,7 +18,8 @@ function terrain(world: string, goal: Idea['goal']): Task {
   const rev = Array.from(world).reverse().join('')
   // неверный вариант = верный с последней буквой «?»: множества ответов двух разных миров
   // не совпадают даже для зеркальных названий (переворот инъективен)
-  const wrong = (right: string) => `«${right.slice(0, -1)}?»`
+  const wrong = (right: string) =>
+    `«${right.slice(0, -1)}${right.endsWith('?') ? '!' : '?'}»`
   return task(
     `${destination[goal]}. На двери написано «${world}». Прочитай слово наоборот.`,
     'Возьми буквы с конца.',
@@ -33,10 +34,10 @@ export function freePlan({ world, mission, goal }: Idea) {
   // мир должен влиять минимум на две сцены (T08), а не только на среднюю «дверь»
   // мир должен менять само задание и ответы минимум в двух сценах (T08), а не только префикс
   const worldTask = task(
-    `Ищем ${mission.slice(0, 40)}. На воротах табличка «${world}». Прочитай слово.`,
+    `Ищем ${mission.slice(0, 20)}. На табличке: «${world}». Прочитай.`,
     'Читай по буквам слева направо.',
     `«${world}»`,
-    `«${world.slice(0, -1)}?»`,
+    `«${world.slice(0, -1)}${world.endsWith('?') ? '!' : '?'}»`,
     'Табличка прочитана!',
     `Написано «${world}».`,
   )
