@@ -165,8 +165,9 @@ it('смена только мира при канонической мисси�
   // смысловое изменение: и текст задания, и вариант ответа (не декоративный префикс)
   const diff = forest.scenes.filter((scene, i) => {
     const other = space.scenes[i]
-    const label = (s: typeof scene) => ('choices' in s ? s.choices[0].label : s.text)
-    return scene.text !== other.text && label(scene) !== label(other)
+    const answers = (s: typeof scene) =>
+      'choices' in s ? s.choices.map((c) => c.label).sort().join('|') : s.text
+    return scene.text !== other.text && answers(scene) !== answers(other)
   }).length
   expect(diff).toBeGreaterThanOrEqual(2)
 })

@@ -15,29 +15,27 @@ function terrain(world: string, goal: Idea['goal']): Task {
     rescue: 'За дверью ждут помощи',
     build: 'За дверью лежат инструменты',
   }
-  const count = Array.from(world).length
+  const rev = Array.from(world).reverse().join('')
   return task(
-    `${destination[goal]}. На двери надпись «${world}» и по замочку на каждую букву. Сколько замочков?`,
-    'Посчитай буквы названия.',
-    `Ответ ${count}`,
-    `Ответ ${count + 1}`,
+    `${destination[goal]}. На двери написано «${world}». Прочитай слово наоборот.`,
+    'Возьми буквы с конца.',
+    `«${rev}»`,
+    rev === world ? `«${Array.from(world).join(' ')}»` : `«${world}»`,
     'Дверь открылась!',
-    `Букв в названии — ${count}.`,
+    `Наоборот: «${rev}».`,
   )
 }
 export function freePlan({ world, mission, goal }: Idea) {
   const gate = terrain(world, goal)
   // мир должен влиять минимум на две сцены (T08), а не только на среднюю «дверь»
   // мир должен менять само задание и ответы минимум в двух сценах (T08), а не только префикс
-  const letter = world[0].toUpperCase()
-  const other = Array.from('АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЫЭЮЯ').find((c) => c !== letter) ?? 'А'
   const worldTask = task(
-    `В мире «${world}» ищем ${mission.slice(0, 60)}. На воротах табличка. С какой буквы начинается название мира?`,
-    'Прочитай название мира.',
-    `Буква ${letter}`,
-    `Буква ${other}`,
+    `Ищем ${mission.slice(0, 40)}. На воротах табличка «${world}». Прочитай слово.`,
+    'Читай по буквам слева направо.',
+    `«${world}»`,
+    `«${world.split('').join('.')}»`,
     'Табличка прочитана!',
-    `Первая буква мира — ${letter}.`,
+    `Написано «${world}».`,
   )
   const label = mission.slice(0, 38)
   if (goal === 'build') {
