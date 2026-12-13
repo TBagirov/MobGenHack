@@ -106,6 +106,90 @@ test('малый экран, клавиатура и свободный ввод
     await page.screenshot({ path: 'test-results/game.png', fullPage: true })
 })
 
+test.describe('мобильная студия', () => {
+  test.use({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true })
+
+  test('T09: готовый старт за одно касание после входа', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.locator('input, textarea')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Войти', exact: true }).tap()
+    const start = page.getByRole('button', { name: 'Создать игру', exact: true })
+    await expect(start).toBeInViewport({ ratio: 1 })
+    await start.tap()
+    await expect(page.getByText(/Шаг 1 из 3/)).toBeVisible()
+  })
+
+  test('T09: мир, герой, цель и первая сцена за четыре касания после входа', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Войти', exact: true }).tap()
+    for (const [group, choice] of [
+      ['Где?', 'Океан'],
+      ['Кто?', 'Сова'],
+      ['Что сделать?', 'Помочь китёнку'],
+    ]) {
+      const option = page.getByRole('group', { name: group }).getByRole('button', { name: choice })
+      await option.tap()
+      await expect(option).toHaveAttribute('aria-pressed', 'true')
+    }
+    await page.getByRole('button', { name: 'Создать игру', exact: true }).tap()
+    await expect(page.getByText(/Шаг 1 из 3/)).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Песня китов' })).toBeVisible()
+    await expect(page.getByText(/Сова начинает путь/)).toBeVisible()
+  })
+
+  test('T10 и T23: узкий экран, поворот, крупный текст и фокус', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/')
+    await press(page, 'Войти')
+    const title = page.getByRole('heading', { name: 'Придумай игру' })
+    const start = page.getByRole('button', { name: 'Создать игру', exact: true })
+    await expect(title).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(start).toBeFocused()
+    await expect(start).toHaveCSS('outline-style', 'solid')
+    await expect(start).toHaveCSS('transition-duration', '0s')
+
+    for (const [width, height] of [
+      [320, 740],
+      [360, 800],
+      [390, 844],
+      [768, 1024],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await expect(page.locator('body')).toHaveJSProperty('scrollWidth', width)
+      const buttons = await page
+        .getByRole('button')
+        .evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height))
+      expect(buttons.every((height) => height >= 48)).toBe(true)
+    }
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
+    })
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(/Шаг 1 из 3/)).toBeVisible()
+    await expect(page.getByRole('heading')).toBeFocused()
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
+  })
+
+  test('свой герой сохраняет имя и получает нейтральную иллюстрацию', async ({ page }) => {
+    await page.goto('/')
+    await press(page, 'Войти')
+    await press(page, 'Своя идея')
+    await page
+      .getByRole('textbox', { name: 'Расскажи о приключении' })
+      .fill('Дракон ищет колокол в облаках')
+    await press(page, 'Разобрать идею')
+    await expect(page.getByLabel('Герой', { exact: true })).toHaveValue('Дракон')
+    await expect(page.locator('[data-art="custom-hero"]')).toBeVisible()
+    await press(page, 'Создать игру')
+    await expect(page.getByText(/Дракон начинает путь/)).toBeVisible()
+    await expect(page.locator('[data-art="custom-hero"]')).toBeVisible()
+  })
+})
+
 test('ошибка генератора сохраняет поля, кнопка повтора восстанавливает путь', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')

@@ -266,7 +266,18 @@ fieldset {
 }
 .create {
   width: 100%;
+}
+.studio-actions {
   margin-block: 18px 5px;
+}
+.quick-start {
+  margin-top: 12px;
+}
+.quick-start p {
+  color: var(--muted);
+}
+.quick-start .studio-actions {
+  margin-block: 10px 6px;
 }
 input,
 textarea {
@@ -453,6 +464,11 @@ article h2 {
   .nickname strong {
     width: 100%;
     text-align: center;
+  }
+}
+@media (max-width: 850px) and (max-height: 500px) and (orientation: landscape) {
+  .studio .art {
+    max-height: 150px;
   }
 }
 .sr {

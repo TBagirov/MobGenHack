@@ -77,8 +77,10 @@ function Friend({ hero }: { hero: Hero }) {
     </g>
   )
 }
-export function Illustration({ art, hero }: { art: Art; hero: Hero }) {
+export function Illustration({ art, hero, heroName }: { art: Art; hero: Hero; heroName?: string }) {
   const id = useId()
+  const customHero =
+    hero === 'cat' && heroName && !/^(кот|кошка|кот[её]нок)$/iu.test(heroName.trim())
   const colors = {
     forest: ['#6ec0ad', '#fff5b4', '#75a979', '#327b65', '#184f46'],
     space: ['#273265', '#9584b9', '#615288', '#403d75', '#272345'],
@@ -144,7 +146,17 @@ export function Illustration({ art, hero }: { art: Art; hero: Hero }) {
       <path fill={colors[4]} d="M0 317Q106 402 300 393Q509 367 600 303V540H0" />
       <ellipse cx="300" cy="522" rx="285" ry="115" fill={colors[2]} />
       <ellipse cx="300" cy="434" rx="127" ry="16" fill={colors[4]} opacity=".4" />
-      <Friend hero={hero} />
+      {customHero ? (
+        <g data-art="custom-hero">
+          <circle cx="300" cy="320" r="100" fill="#204147" stroke="#fff4d8" strokeWidth="8" />
+          <circle cx="300" cy="320" r="78" fill="none" stroke="#9cd7c0" strokeWidth="3" />
+          <path d="M343 269L320 340L257 371L280 299Z" fill="#ffcf66" />
+          <path d="M343 269L320 340L280 299Z" fill="#ffefbb" />
+          <circle cx="300" cy="320" r="8" fill="#204147" />
+        </g>
+      ) : (
+        <Friend hero={hero} />
+      )}
       {[
         [154, 145, 1],
         [438, 113, 0.65],
