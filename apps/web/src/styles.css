@@ -121,7 +121,7 @@ button[aria-pressed="true"] {
   min-height: 58px;
   font-size: 1.15rem;
   border-color: transparent;
-  box-shadow: 0 4px #0f4438;
+  box-shadow: 0 4px #0b382e;
 }
 :focus-visible {
   outline: 3px solid #9a4105;
@@ -188,6 +188,7 @@ h1,
 h2 {
   font-weight: 900;
   line-height: 1.12;
+  padding-bottom: 3px; /* выносные элементы не обрезаются (layout-audit: clipped-text) */
   text-wrap: balance;
   letter-spacing: -0.025em;
 }
