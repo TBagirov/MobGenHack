@@ -38,12 +38,42 @@ export type Scene = {
   hint: string
   choices: [Choice, Choice]
 }
+/** Поисковая сцена (формат v2): ребёнок находит предметы среди локальных изображений. */
+export type SearchItemId = 'feather'
+export type SearchItem = { id: SearchItemId, label: string, x: number, y: number }
+export type SearchScene = {
+  text: string
+  hint: string
+  items: SearchItem[]
+  complete: string
+  skip: string
+}
 export type Story = {
   title: string
   scenes: [Scene, Scene, Scene]
   endings: { win: string, retry: string }
 }
-export type Game = Story & { schemaVersion: 1, idea: Idea, art: Art }
+/** Сборочная сцена (формат v2): ребёнок собирает мостик из деталей. */
+export type AssemblyPieceId = 'plank' | 'log' | 'peg'
+export type AssemblyPiece = { id: AssemblyPieceId, label: string }
+export type AssemblyPlace = { label: string, accepts: AssemblyPieceId, x: number, y: number }
+export type BuildScene = {
+  text: string
+  hint: string
+  pieces: AssemblyPiece[]
+  places: AssemblyPlace[]
+  complete: string
+  skip: string
+}
+/** Формат v2: интерактивная сцена (поиск или сборка) только первой, затем две сцены выбора. */
+export type StoryV2 = {
+  title: string
+  scenes: [SearchScene | BuildScene, Scene, Scene]
+  endings: { win: string, retry: string }
+}
+export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art }
+export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art }
+export type Game = GameV1 | GameV2
 export type Draft = {
   gameId: Id
   versionId: Id
@@ -84,8 +114,18 @@ export interface Api {
 export type GameStep =
   | { phase: 'choice', index: 0 | 1 | 2, stars: number }
   | { phase: 'feedback', index: 0 | 1 | 2, stars: number, picked: 0 | 1 }
+  | { phase: 'search', index: 0 | 1 | 2, stars: number, found: number[] }
+  | { phase: 'searchSkip', index: 0 | 1 | 2, stars: number }
+  | { phase: 'build', index: 0 | 1 | 2, stars: number, filled: number[] }
+  | { phase: 'buildSkip', index: 0 | 1 | 2, stars: number }
   | { phase: 'end', stars: number, result: 'win' | 'retry' }
-export type GameAction = {type:'pick', choice:0|1} | {type:'next'} | {type:'reset'}
+export type GameAction =
+  | {type:'pick', choice:0|1}
+  | {type:'find', item: number}
+  | {type:'place', piece: number, place: number}
+  | {type:'skip'}
+  | {type:'next'}
+  | {type:'reset'}
 export type StudioProps = {
   api: Api
   catalog: Catalog

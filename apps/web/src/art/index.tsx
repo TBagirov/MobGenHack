@@ -180,3 +180,96 @@ export function Illustration({ art, hero }: { art: Art; hero: Hero }) {
     </svg>
   )
 }
+
+/** Локальное изображение пера (разрешённый список id из формата v2). */
+export function SearchItemArt({ id }: { id: string }) {
+  if (id !== 'feather') return null
+  return (
+    <svg aria-hidden="true" className="search-art" viewBox="0 0 48 48">
+      <path
+        d="M34 6Q20 10 14 22Q10 30 10 38L14 34Q16 26 22 18Q28 12 34 6Z"
+        fill="#f4e7c3"
+        stroke="#8a6d3b"
+        strokeWidth="2"
+      />
+      <path d="M14 34Q22 28 30 14" fill="none" stroke="#8a6d3b" strokeWidth="2" />
+      <path d="M10 38L6 44" stroke="#8a6d3b" strokeWidth="3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** Неинтерактивный фон поисковой сцены: листья и ветки под целями. */
+export function SearchSceneBackdrop() {
+  return (
+    <svg aria-hidden="true" className="search-backdrop" viewBox="0 0 600 540" preserveAspectRatio="xMidYMid slice">
+      <g stroke="#5d7a52" strokeWidth="6" fill="none" strokeLinecap="round">
+        <path d="M40 120Q120 100 180 140" />
+        <path d="M300 300Q380 280 440 320" />
+        <path d="M430 140Q500 120 560 160" />
+      </g>
+      <g fill="#7fa66b">
+        <ellipse cx="120" cy="150" rx="26" ry="14" transform="rotate(-20 120 150)" />
+        <ellipse cx="200" cy="120" rx="22" ry="12" transform="rotate(15 200 120)" />
+        <ellipse cx="330" cy="320" rx="28" ry="15" transform="rotate(-10 330 320)" />
+        <ellipse cx="420" cy="340" rx="24" ry="13" transform="rotate(25 420 340)" />
+        <ellipse cx="500" cy="160" rx="26" ry="14" transform="rotate(-15 500 160)" />
+        <ellipse cx="560" cy="180" rx="20" ry="11" transform="rotate(20 560 180)" />
+      </g>
+      <g fill="#9dbb85">
+        <ellipse cx="160" cy="170" rx="18" ry="10" transform="rotate(30 160 170)" />
+        <ellipse cx="370" cy="300" rx="20" ry="11" transform="rotate(-25 370 300)" />
+        <ellipse cx="530" cy="140" rx="16" ry="9" transform="rotate(10 530 140)" />
+      </g>
+    </svg>
+  )
+}
+
+/** Локальная иллюстрация детали мостика (разрешённый список id формата v2). */
+export function AssemblyPieceArt({ id }: { id: string }) {
+  if (id === 'plank')
+    return (
+      <svg aria-hidden="true" className="build-art" viewBox="0 0 48 48">
+        <rect x="6" y="18" width="36" height="12" rx="3" fill="#c89a5b" stroke="#7a5527" strokeWidth="2" />
+        <path d="M12 21v6M20 21v6M28 21v6M36 21v6" stroke="#a97c42" strokeWidth="2" />
+      </svg>
+    )
+  if (id === 'log')
+    return (
+      <svg aria-hidden="true" className="build-art" viewBox="0 0 48 48">
+        <rect x="4" y="20" width="40" height="10" rx="5" fill="#8a6238" stroke="#5d4020" strokeWidth="2" />
+        <ellipse cx="44" cy="25" rx="3" ry="5" fill="#d9b27a" stroke="#5d4020" strokeWidth="1.5" />
+        <circle cx="44" cy="25" r="1.5" fill="#8a6238" />
+      </svg>
+    )
+  if (id === 'peg')
+    return (
+      <svg aria-hidden="true" className="build-art" viewBox="0 0 48 48">
+        <path d="M22 6h4l2 24h-8z" fill="#b98a52" stroke="#6d4a22" strokeWidth="2" />
+        <path d="M16 30h16l-2 12H18z" fill="#8a6238" stroke="#6d4a22" strokeWidth="2" />
+      </svg>
+    )
+  return null
+}
+
+/** Неинтерактивный фон сборочной сцены: ручей, берега и контур мостика. */
+export function BridgeBackdrop() {
+  return (
+    <svg aria-hidden="true" className="build-backdrop" viewBox="0 0 600 540" preserveAspectRatio="xMidYMid slice">
+      <path d="M0 330Q150 300 300 330T600 330V540H0Z" fill="#a9d6dc" />
+      <path d="M0 330Q150 300 300 330T600 330" fill="none" stroke="#6aa9b5" strokeWidth="6" />
+      <path d="M0 470Q150 440 300 470T600 470" fill="none" stroke="#7fc0c9" strokeWidth="5" />
+      <g stroke="#7a5527" strokeWidth="5" fill="none" opacity=".45">
+        <path d="M170 380Q300 330 430 380" />
+        <path d="M200 380v-40M300 352v-40M400 380v-40" />
+      </g>
+      <g fill="#7fa66b">
+        <ellipse cx="60" cy="420" rx="40" ry="18" />
+        <ellipse cx="540" cy="430" rx="44" ry="20" />
+      </g>
+      <g fill="#9dbb85">
+        <ellipse cx="30" cy="460" rx="36" ry="16" />
+        <ellipse cx="570" cy="470" rx="38" ry="17" />
+      </g>
+    </svg>
+  )
+}

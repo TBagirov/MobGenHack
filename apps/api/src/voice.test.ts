@@ -61,6 +61,10 @@ it('отказывает на неверном формате, лишнем ра
   expect((await send(undefined, 'text/plain')).statusCode).toBe(415)
   expect((await send(Buffer.alloc(2097153))).statusCode).toBe(413)
   expect((await send()).json().code).toBe('CONTENT')
+  text = 'сайт.рф'
+  expect((await send()).json().code).toBe('CONTENT')
+  text = 'дурак'
+  expect((await send()).json().code).toBe('CONTENT')
   text = ''
   expect((await send()).json().code).toBe('NO_SPEECH')
 })

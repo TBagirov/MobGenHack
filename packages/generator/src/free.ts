@@ -66,7 +66,7 @@ export function freePlan({ world, mission, goal }: Idea) {
     return {
       title: label,
       scenes: [first, gate, last],
-      win: 'Постройка готова! Можно позвать друзей.',
+      win: `${mission} готово в мире «${world}»! Можно позвать друзей.`.slice(0, 130),
     }
   }
   if (goal === 'rescue')
@@ -91,7 +91,7 @@ export function freePlan({ world, mission, goal }: Idea) {
           'Впереди вода. Пойдём в обход.',
         ),
       ],
-      win: 'Все в безопасности! Спасибо за помощь.',
+      win: `${mission} — всё в безопасности в мире «${world}»!`.slice(0, 130),
     }
   const word = mission.match(/[\p{L}\p{N}]+/gu)?.at(-1) ?? mission
   const first = Array.from(word.toUpperCase())[0]
@@ -127,6 +127,6 @@ export function freePlan({ world, mission, goal }: Idea) {
         `Пересчитаем. Ответ — ${count}.`,
       ),
     ],
-    win: 'Тайник открыт! Поиски завершены.',
+    win: `${mission} — тайник открыт в мире «${world}»!`.slice(0, 130),
   }
 }

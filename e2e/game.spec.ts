@@ -3,7 +3,25 @@ const press = (p: Page, name: string) => p.getByRole('button', { name, exact: tr
 async function play(p: Page) {
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
-    await p.locator('.choice').first().click()
+    if ((await p.locator('.search-scene').count()) > 0) {
+      // поисковая сцена: найти все предметы, затем «Дальше»
+      const targets = p.locator('.search-item')
+      const total = await targets.count()
+      for (let k = 0; k < total; k++) await targets.nth(k).click()
+      await expect(p.getByText('Дальше', { exact: true })).toBeVisible()
+    } else if ((await p.locator('.build-scene').count()) > 0) {
+      // сборочная сцена: выбрать деталь → выбрать место для каждого места
+      const places = p.locator('.build-place')
+      const total = await places.count()
+      for (let k = 0; k < total; k++) {
+        const accepts = await places.nth(k).getAttribute('data-accepts')
+        await p.locator(`.build-piece[data-piece-id="${accepts}"]`).click()
+        await places.nth(k).click()
+      }
+      await expect(p.getByText('Дальше', { exact: true })).toBeVisible()
+    } else {
+      await p.locator('.choice').first().click()
+    }
     await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
   }
   await expect(p.getByText('Итог', { exact: false })).toBeVisible()
@@ -46,6 +64,16 @@ test('автор меняет игру, второй игрок открывае
   await expect(b.getByText('Изменить')).toHaveCount(0)
   await press(b, 'Сделать свою версию')
   await expect(b.getByRole('button', { name: 'Построить мостик', pressed: true })).toBeVisible()
+  // ремикс до публикации с отдельным автором
+  await press(b, 'Создать игру')
+  await play(b)
+  await press(b, 'Опубликовать')
+  const remixResponse = b.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(b, 'Подтвердить публикацию')
+  const remix = await (await remixResponse).json()
+  expect(remix.publicationId).not.toBe(publicationId)
+  await press(b, 'Открыть ленту')
+  await expect(b.getByRole('article').filter({ hasText: 'Мост над ручьём' })).toHaveCount(2)
   await b.close()
 })
 test('малый экран, клавиатура и свободный ввод', async ({ page }) => {
@@ -96,4 +124,262 @@ test('ошибка генератора сохраняет поля, кнопк�
   await expect(page.getByRole('button', { name: 'Космос', pressed: true })).toBeVisible()
   await press(page, 'Повторить')
   await expect(page.locator('.choice')).toHaveCount(2)
+})
+
+test('поисковая сцена: подсказка, пропуск без звезды и повторный клик', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.search-scene')).toBeVisible()
+  await expect(page.getByText('Найдено 0 из 3')).toBeVisible()
+  // подсказка
+  await page.getByText('Подсказка').click()
+  await expect(page.getByText(/Перья лежат на листьях/)).toBeVisible()
+  // повторный клик по найденному не меняет счётчик
+  await page.locator('.search-item').first().click()
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+  await page.locator('.search-item').first().click()
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+  // пропуск без звезды
+  await press(page, 'Продолжить без звезды')
+  await expect(page.getByText(/Ладно, пойдём дальше/)).toBeVisible()
+  await expect(page.getByText('0 / 3')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+  await expect(page.locator('.search-scene')).toHaveCount(0)
+})
+
+test('поисковая сцена на 320 px: цели ≥48 px, без перекрытий, клавиатура', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру')
+  const scene = page.locator('.search-scene')
+  await expect(scene).toBeVisible()
+  const boxes = []
+  const targets = page.locator('.search-item')
+  const count = await targets.count()
+  expect(count).toBe(3)
+  for (let i = 0; i < count; i++) {
+    const box = await targets.nth(i).boundingBox()
+    expect(box).not.toBeNull()
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(48)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48)
+    boxes.push(box ?? { x: 0, y: 0, width: 0, height: 0 })
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j]
+      const overlap =
+        a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+      expect(overlap).toBe(false)
+    }
+  // клавиатура: Tab до цели + Enter засчитывает находку
+  await page.keyboard.press('Tab')
+  let found = false
+  for (let i = 0; i < 20 && !found; i++) {
+    const focused = await page.evaluate(() => document.activeElement?.className ?? '')
+    if (focused.includes('search-item')) {
+      await page.keyboard.press('Enter')
+      found = true
+    } else await page.keyboard.press('Tab')
+  }
+  expect(found).toBe(true)
+  await expect(page.getByText('Найдено 1 из 3')).toBeVisible()
+})
+
+test('передача: автор создаёт игру с поиском, проходит, меняет героя и публикует; Б проходит публикацию', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  const b = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Создать игру') // дефолт = лес/совёнок, поисковая сцена
+  await play(page)
+  await press(page, 'Изменить')
+  await press(page, 'Сова')
+  await press(page, 'Создать новую версию')
+  await play(page)
+  await press(page, 'Опубликовать')
+  const response = page.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(page, 'Подтвердить публикацию')
+  const { publicationId } = await (await response).json()
+  await press(page, 'Открыть ленту')
+  await b.goto('/')
+  await press(b, 'Другой ник')
+  await press(b, 'Войти')
+  await b.getByRole('link', { name: 'Лента' }).click()
+  await b
+    .getByRole('article')
+    .filter({ hasText: 'Дорога к гнезду' })
+    .first()
+    .getByRole('button')
+    .click()
+  await expect(b).toHaveURL(`${baseURL}/p/${publicationId}`)
+  await b.reload()
+  await expect(b.getByText(/Шаг 1 из 3/)).toBeVisible()
+  await expect(b.getByText('Найдено 0 из 3')).toBeVisible() // нулевой прогресс
+  await play(b)
+  await expect(b.getByText('Изменить')).toHaveCount(0)
+})
+
+test('сборка мостика: клик, drag мышью, клавиатура, пропуск и 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Построить мостик')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.build-scene')).toBeVisible()
+  await expect(page.getByText('Собрано 0 из 3')).toBeVisible()
+
+  // 320 px: места и детали ≥48 px, без перекрытий, без горизонтальной прокрутки
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  const boxes = []
+  for (const el of await page.locator('.build-place').all()) {
+    const box = await el.boundingBox()
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(48)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48)
+    boxes.push(box)
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j]
+      if (!a || !b) continue
+      const overlap =
+        a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+      expect(overlap).toBe(false)
+    }
+
+  // клик: неверная деталь даёт подсказку и не засчитывается
+  await page.locator('.build-piece[data-piece-id="log"]').click()
+  await page.locator('.build-place[data-accepts="plank"]').click()
+  await expect(page.getByText('Эта деталь сюда не подходит.')).toBeVisible()
+  await expect(page.getByText('Собрано 0 из 3')).toBeVisible()
+
+  // drag мышью: доска → пролёт
+  const piece = page.locator('.build-piece[data-piece-id="plank"]')
+  const place = page.locator('.build-place[data-accepts="plank"]')
+  const from = await piece.boundingBox()
+  const to = await place.boundingBox()
+  if (!from || !to) throw new Error('нет геометрии')
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByText('Собрано 1 из 3')).toBeVisible()
+
+  // клавиатура: Tab/Enter на деталь → Tab/Enter на место
+  await page.locator('.build-piece[data-piece-id="log"]').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('.build-place[data-accepts="log"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Собрано 2 из 3')).toBeVisible()
+
+  // последняя деталь кликом → complete и «Дальше»
+  await page.locator('.build-piece[data-piece-id="peg"]').click()
+  await page.locator('.build-place[data-accepts="peg"]').click()
+  await expect(page.getByText('Мостик готов! Можно идти дальше.')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+})
+
+test('сборка мостика: пропуск без звезды', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Построить мостик')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.build-scene')).toBeVisible()
+  await press(page, 'Продолжить без звезды')
+  await expect(page.getByText(/Пока без мостика/)).toBeVisible()
+  await expect(page.getByText('0 / 3')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+})
+
+async function collectSceneTexts(p: Page) {
+  const texts: string[] = []
+  for (let i = 1; i <= 3; i++) {
+    await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
+    texts.push((await p.locator('section.page > p').first().textContent()) ?? '')
+    if (i === 1) texts.push((await p.locator('section.page small').first().textContent()) ?? '')
+    if ((await p.locator('.search-scene').count()) > 0) {
+      for (const target of await p.locator('.search-item').all()) await target.click()
+    } else if ((await p.locator('.build-scene').count()) > 0) {
+      const places = p.locator('.build-place')
+      const total = await places.count()
+      for (let k = 0; k < total; k++) {
+        const accepts = await places.nth(k).getAttribute('data-accepts')
+        await p.locator(`.build-piece[data-piece-id="${accepts}"]`).click()
+        await places.nth(k).click()
+      }
+    } else {
+      await p.locator('.choice').first().click()
+    }
+    await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
+  }
+  return texts
+}
+
+test('T08 через Studio: смена только мира удерживает миссию и меняет сцены', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Своя идея')
+  await page.locator('textarea').fill('Кот ищет жемчужину в океане')
+  await press(page, 'Разобрать идею')
+  // вернуться из custom-режима к выбору темы; разбор уже поставил океан
+  await press(page, 'Выбрать')
+  await expect(page.getByRole('button', { name: 'Океан', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await press(page, 'Создать игру')
+  const ocean = await collectSceneTexts(page)
+  await press(page, 'Изменить')
+  await press(page, 'Лес')
+  await press(page, 'Найти волшебный орех')
+  // custom-режим открывает поля Мир/Герой/Цель; миссию удерживаем исходной
+  await press(page, 'Своя идея')
+  await expect(page.getByLabel('Цель', { exact: true })).toBeVisible()
+  await page.getByLabel('Цель', { exact: true }).fill('Найти жемчужину')
+  await press(page, 'Создать новую версию')
+  const forest = await collectSceneTexts(page)
+  expect(forest[1]).toContain('Найти жемчужину') // миссия удержана
+  const oceanScenes = ocean.filter((_, i) => i !== 1)
+  const forestScenes = forest.filter((_, i) => i !== 1)
+  expect(oceanScenes.filter((text, i) => text !== forestScenes[i]).length).toBeGreaterThanOrEqual(2)
+})
+
+test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Своя идея')
+  await page.locator('textarea').fill('В мастерской облаков найти звёздный ключ')
+  await press(page, 'Разобрать идею')
+  await expect(page.getByLabel('Мир', { exact: true })).toBeVisible()
+  await page.getByLabel('Мир', { exact: true }).fill('Мастерская облаков')
+  await page.getByLabel('Цель', { exact: true }).fill('Найти звёздный ключ')
+  await press(page, 'Создать игру')
+  const texts = await collectSceneTexts(page)
+  expect(texts.join(' ')).toContain('Мастерская облаков')
+  expect(texts.join(' ')).toContain('ключ')
+})
+
+test('T19: пятая тема из JSON появляется без правок UI и публикуется', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Мастерская')
+  await expect(page.getByRole('button', { name: 'Найти потерянную шестерёнку' })).toBeVisible()
+  await press(page, 'Создать игру')
+  await expect(page.getByText('Шестерёнка под верстаком')).toBeVisible()
+  await play(page)
+  await press(page, 'Опубликовать')
+  const response = page.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(page, 'Подтвердить публикацию')
+  expect((await response).status()).toBe(200)
+  await expect(page.getByText(/Игра в ленте/)).toBeVisible()
 })
