@@ -1,0 +1,36 @@
+import { expect, it } from 'vitest'
+import { createGenerator } from './index'
+
+const gen = createGenerator()
+
+it.each([
+  ['В долине туманов кот ищет звёздный ключ', 'Долина туманов', 'Найти звёздный ключ'],
+  ['Кот ищет лунный камень в саду', 'Сад', 'Найти лунный камень'],
+  ['Кот ищет колокол в городе облаков', 'Город облаков', 'Найти колокол'],
+])('сохраняет явно названный авторский мир: %s', (phrase, world, mission) => {
+  const parsed = gen.parse(phrase)
+  expect(parsed.idea).toMatchObject({ themeId: 'custom', world, mission, hero: 'cat' })
+  expect(parsed.needsReview).toBe(true)
+})
+
+it.each([
+  ['Робот чинит заевшую дверцу в мастерской', 'workshop', 'rescue', 'Починить заевшую дверцу'],
+  ['Кот ищет жемчужину на рифе', 'ocean', 'find', 'Найти жемчужину'],
+  [
+    'Лисёнок помогает совёнку вернуться в гнездо в лесу',
+    'forest',
+    'rescue',
+    'Помочь совёнку вернуться в гнездо',
+  ],
+])('отделяет место от цели: %s', (phrase, themeId, goal, mission) => {
+  expect(gen.parse(phrase)).toMatchObject({
+    idea: { themeId, goal, mission },
+    needsReview: false,
+  })
+})
+
+it('не принимает название места за имя героя при отсутствии героя', () => {
+  const parsed = gen.parse('В мастерской облаков найти звёздный ключ')
+  expect(parsed.idea).toMatchObject({ world: 'Мастерская облаков', heroName: 'Кот' })
+  expect(parsed.needsReview).toBe(true)
+})
