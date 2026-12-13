@@ -1,4 +1,12 @@
-# Передача смены 03 → 04
+# Смена 04 · Арсен
+
+Локальная ветка `codex/arsen-04`, база `origin/develop` на `71b3fa3`. T04 пройден: повтор игры и смена Лисёнка на Сову проверены в `e2e/revision.spec.ts`. Код приложения не менялся.
+
+Windows, Node.js 22.12.0, npm 10.9.0. `npm ci`, `npm run check` (102 теста), `npx playwright install chromium --only-shell`, `npm run e2e` (21 сценарий) успешны. Для отдельного прогона после сборки: `npm run e2e -- e2e/revision.spec.ts`.
+
+Следующий пункт — T05 в `docs/qa/results.csv`: проверить отказ генерации без записи версии, сохранение формы и успешный повтор после восстановления провайдера. Начать с `packages/generator/src/ollama.test.ts` и `apps/api/src/app.test.ts`.
+
+## Архив передачи 03 → 04
 
 **Дима завершил смену 03. Следующий — Арсен.** База интеграции — `develop`. Ветка смены: `codex/dima-03`. Обе ветки синхронизированы с origin на `28b1535`; история сохранена (`git merge --no-ff`), без force push.
 
