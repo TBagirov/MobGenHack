@@ -1,39 +1,56 @@
-import { useCallback, useState, useEffect } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import type { GalleryProps, Feed } from '@iskra/contracts'
 import { message } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
+type LoadRequest = { cursor?: string; replace: boolean }
 export function Gallery({ api, onPlay, onCreate }: GalleryProps) {
   const [feed, setFeed] = useState<Feed>()
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [loadingId, setLoadingId] = useState<number | null>(null)
+  const lastId = useRef(0)
+  const lastRequest = useRef<LoadRequest | null>(null)
+  const busy = loadingId !== null && loadingId === lastId.current
   const load = useCallback(
-    async (cursor?: string) => {
-      setBusy(true)
+    async (request: LoadRequest) => {
+      const id = ++lastId.current
+      lastRequest.current = request
+      setLoadingId(id)
       setError('')
       try {
-        const data = await api.feed(cursor)
-        setFeed((old) => (cursor && old ? { ...data, items: old.items.concat(data.items) } : data))
+        const data = await api.feed(request.cursor)
+        if (id !== lastId.current) return // устаревший ответ отброшен
+        setFeed((old) =>
+          request.cursor && !request.replace && old
+            ? {
+                ...data,
+                items: old.items
+                  .concat(data.items)
+                  .filter((card, i, all) => all.findIndex((c) => c.publicationId === card.publicationId) === i),
+              }
+            : data,
+        )
       } catch (e) {
-        setError(message(e))
+        if (id === lastId.current) setError(message(e))
       } finally {
-        setBusy(false)
+        setLoadingId((current) => (current === id ? null : current))
       }
     },
     [api],
   )
   useEffect(() => {
-    load()
+    void load({ replace: true })
   }, [load])
   return (
     <section className="gallery stack">
       <div className="row status">
         <Title>Лента игр</Title>
-        <Button disabled={busy} onClick={() => load()}>
-          Обновить
-        </Button>
+        <Button onClick={() => load({ replace: true })}>Обновить</Button>
       </div>
       <ErrorNote error={error} />
+      {error && (
+        <Button onClick={() => lastRequest.current && load(lastRequest.current)}>Повторить</Button>
+      )}
       {busy && <p role="status">Ищем игры…</p>}
       {feed?.items.length === 0 && (
         <>
@@ -58,7 +75,10 @@ export function Gallery({ api, onPlay, onCreate }: GalleryProps) {
         ))}
       </div>
       {feed?.nextCursor && (
-        <Button disabled={busy} onClick={() => load(feed.nextCursor ?? undefined)}>
+        <Button
+          disabled={busy}
+          onClick={() => load({ cursor: feed.nextCursor ?? undefined, replace: false })}
+        >
           Показать ещё
         </Button>
       )}

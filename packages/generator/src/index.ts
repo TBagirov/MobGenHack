@@ -34,8 +34,13 @@ function buildScenes(idea: Idea, seed: string) {
   const pack = packs.find((p) => p.id === idea.themeId)
   const plan = pack?.plans.find((p) => p.id === idea.goal)
   if (!plan && idea.themeId !== 'custom') throw Error('Неизвестный мир')
-  const exact = plan?.label.toLowerCase() === idea.mission.toLowerCase()
-  const selected = exact && plan ? plan : freePlan(idea)
+  const mission = idea.mission.toLowerCase()
+  const exact = plan?.label.toLowerCase() === mission
+  // миссия канонична для плана той же цели в ЛЮБОМ мире → берём план целевого мира
+  const canonical = packs.some((p) =>
+    p.plans.some((pl) => pl.id === idea.goal && pl.label.toLowerCase() === mission),
+  )
+  const selected = plan && (exact || canonical) ? plan : freePlan(idea)
   const source = selected.scenes
   const side = seed.charCodeAt(0) % 2
   const hasInteractive = isSearchTemplate(source[0]) || isBuildTemplate(source[0])
