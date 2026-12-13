@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { it, expect, afterEach } from 'vitest'
+import { it, expect, afterEach, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -127,6 +127,18 @@ it('перепроверяет изменённое содержимое и ст
     change.run(JSON.stringify(game), versionId)
     expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
     expect((await request(`drafts/${versionId}`, sid)).statusCode).toBe(422)
+    expect((await request('feed', sid)).json().items).toEqual([])
+    game.scenes[1].choices[0].feedback = 'Крепкая ветка держит.'
+    game.title = 'дурак'
+    change.run(JSON.stringify(game), versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
+    expect((await request('feed', sid)).json().items).toEqual([])
+    game.title = 'Мост над ручьём'
+    game.scenes[0].hint = 'теле'
+    game.scenes[0].choices[0].label = 'грам'
+    change.run(JSON.stringify(game), versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
+    expect((await request('feed', sid)).json().items).toEqual([])
     change.run('{"scenes":[]}', versionId)
     expect((await request('publications', sid, { versionId })).json().code).toBe('INTERNAL')
     expect((await request('feed', sid)).json().items).toEqual([])
@@ -330,4 +342,54 @@ it('регрессия v1: снимок schemaVersion=1 читается и пу
   const pub = await request('publications', sid, { versionId: gen.json().versionId })
   expect(pub.statusCode, pub.body).toBe(200)
   expect(pub.json().game.schemaVersion).toBe(1)
+})
+
+it('HTTP-матрица модерации: отказ на всех точках входа, лента пуста', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const refused = async (path: string, payload: object, sent: string) => {
+    const res = await request(path, sid, payload)
+    expect(res.statusCode).toBe(422)
+    const body = res.json()
+    expect(body.code).toBe('CONTENT')
+    expect(Object.keys(body).every((k) => ['code', 'requestId', 'retryAfterSec'].includes(k))).toBe(
+      true,
+    )
+    expect(res.body).not.toContain(sent)
+  }
+  await refused('ideas/parse', { text: 'Лес и test@example.invalid' }, 'test@example.invalid')
+  await refused('ideas/parse', { text: 'Лес и сайт.рф' }, 'сайт.рф')
+  await refused('ideas/parse', { text: 'Лес и дурак' }, 'дурак')
+  await refused('ideas/parse', { text: 'мой теле грам' }, 'теле грам')
+  const safe = await request('ideas/parse', sid, { text: 'Лисёнок и 3 звезды' })
+  expect(safe.statusCode).toBe(200)
+  expect(safe.json().idea.heroName).toBe('Лисёнок')
+  await refused('generations', { ...input(), idea: { ...idea, world: 'https://example.invalid' } }, 'https://example.invalid')
+  await refused('generations', { ...input(), idea: { ...idea, heroName: 'test@example.invalid' } }, 'test@example.invalid')
+  await refused('generations', { ...input(), idea: { ...idea, mission: 'дурак' } }, 'дурак')
+  expect((await request('feed', sid)).json().items).toEqual([])
+})
+
+it('не выводит текст запроса, речь и секреты в журналы', async () => {
+  const gen = createGenerator()
+  const { request, login } = start(':memory:', gen)
+  const sid = await login()
+  const spies = (['log', 'error', 'warn', 'info', 'debug'] as const).map((m) =>
+    vi.spyOn(console, m).mockImplementation(() => {}),
+  )
+  const sent = ['test@example.invalid', 'дурак', 'секретная фраза про совёнка']
+  try {
+    await request('ideas/parse', sid, { text: `Лес и ${sent[0]}` })
+    await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[1] } })
+    const build = gen.build
+    gen.build = () => new Promise(() => {})
+    await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[2] } })
+    gen.build = build
+  } finally {
+    for (const spy of spies) spy.mockRestore()
+  }
+  const output = spies.flatMap((spy) => spy.mock.calls.flat()).map(String).join(' ')
+  for (const text of sent) expect(output).not.toContain(text)
+  expect(output).not.toContain(sid)
+  expect(output).not.toContain('Bearer')
 })
