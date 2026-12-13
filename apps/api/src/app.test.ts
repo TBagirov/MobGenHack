@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { it, expect, afterEach } from 'vitest'
+import { it, expect, afterEach, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -127,6 +127,18 @@ it('перепроверяет изменённое содержимое и ст
     change.run(JSON.stringify(game), versionId)
     expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
     expect((await request(`drafts/${versionId}`, sid)).statusCode).toBe(422)
+    expect((await request('feed', sid)).json().items).toEqual([])
+    game.scenes[1].choices[0].feedback = 'Крепкая ветка держит.'
+    game.title = 'дурак'
+    change.run(JSON.stringify(game), versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
+    expect((await request('feed', sid)).json().items).toEqual([])
+    game.title = 'Мост над ручьём'
+    game.scenes[0].hint = 'теле'
+    game.scenes[0].choices[0].label = 'грам'
+    change.run(JSON.stringify(game), versionId)
+    expect((await request('publications', sid, { versionId })).json().code).toBe('CONTENT')
+    expect((await request('feed', sid)).json().items).toEqual([])
     change.run('{"scenes":[]}', versionId)
     expect((await request('publications', sid, { versionId })).json().code).toBe('INTERNAL')
     expect((await request('feed', sid)).json().items).toEqual([])
@@ -271,5 +283,149 @@ it('миграция старой базы не стирает игры и от�
     expect(() => start(path)).toThrow('Неизвестная версия')
   } finally {
     future.close()
+  }
+})
+
+it('формат v2: сохранение, чтение, модерация и публикация поисковой сцены', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const owlIdea = createGenerator().parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: owlIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  expect(draft.game.schemaVersion).toBe(2)
+  expect('items' in draft.game.scenes[0]).toBe(true)
+  // чтение черновика и публикация v2
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(200)
+  expect(read.json().game.schemaVersion).toBe(2)
+  const pub = await request('publications', sid, { versionId: draft.versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect(pub.json().game.schemaVersion).toBe(2)
+  expect('items' in pub.json().game.scenes[0]).toBe(true)
+})
+
+it('формат v2: контент с контактом в поисковых полях отклоняется (422)', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iskra-'))
+  temp.push(dir)
+  const path = join(dir, 'test.sqlite')
+  const { request, login } = start(path)
+  const sid = await login()
+  const owlIdea = createGenerator().parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: owlIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  const db = new Database(path)
+  const change = db.prepare('UPDATE versions SET body=? WHERE id=?')
+  const game = draft.game
+  game.scenes[0].items[0].label = 'https://example.invalid'
+  change.run(JSON.stringify(game), draft.versionId)
+  db.close()
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(422)
+})
+
+it('регрессия v1: снимок schemaVersion=1 читается и публикуется без изменений', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const v1 = createGenerator().parse('Робот ищет звёздную карту в космосе').idea
+  const gen = await request('generations', sid, { idea: v1, requestId: randomUUID(), mode: 'rules' })
+  expect(gen.json().game.schemaVersion).toBe(1)
+  const pub = await request('publications', sid, { versionId: gen.json().versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect(pub.json().game.schemaVersion).toBe(1)
+})
+
+it('HTTP-матрица модерации: отказ на всех точках входа, лента пуста', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const refused = async (path: string, payload: object, sent: string) => {
+    const res = await request(path, sid, payload)
+    expect(res.statusCode).toBe(422)
+    const body = res.json()
+    expect(body.code).toBe('CONTENT')
+    expect(Object.keys(body).every((k) => ['code', 'requestId', 'retryAfterSec'].includes(k))).toBe(
+      true,
+    )
+    expect(res.body).not.toContain(sent)
+  }
+  await refused('ideas/parse', { text: 'Лес и test@example.invalid' }, 'test@example.invalid')
+  await refused('ideas/parse', { text: 'Лес и сайт.рф' }, 'сайт.рф')
+  await refused('ideas/parse', { text: 'Лес и дурак' }, 'дурак')
+  await refused('ideas/parse', { text: 'мой теле грам' }, 'теле грам')
+  const safe = await request('ideas/parse', sid, { text: 'Лисёнок и 3 звезды' })
+  expect(safe.statusCode).toBe(200)
+  expect(safe.json().idea.heroName).toBe('Лисёнок')
+  await refused('generations', { ...input(), idea: { ...idea, world: 'https://example.invalid' } }, 'https://example.invalid')
+  await refused('generations', { ...input(), idea: { ...idea, heroName: 'test@example.invalid' } }, 'test@example.invalid')
+  await refused('generations', { ...input(), idea: { ...idea, mission: 'дурак' } }, 'дурак')
+  expect((await request('feed', sid)).json().items).toEqual([])
+})
+
+it('не выводит текст запроса, речь и секреты в журналы', async () => {
+  const gen = createGenerator()
+  const { request, login } = start(':memory:', gen)
+  const sid = await login()
+  const spies = (['log', 'error', 'warn', 'info', 'debug'] as const).map((m) =>
+    vi.spyOn(console, m).mockImplementation(() => {}),
+  )
+  const sent = ['test@example.invalid', 'дурак', 'секретная фраза про совёнка']
+  try {
+    await request('ideas/parse', sid, { text: `Лес и ${sent[0]}` })
+    await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[1] } })
+    const build = gen.build
+    gen.build = () => new Promise(() => {})
+    await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[2] } })
+    gen.build = build
+  } finally {
+    for (const spy of spies) spy.mockRestore()
+  }
+  const output = spies.flatMap((spy) => spy.mock.calls.flat()).map(String).join(' ')
+  for (const text of sent) expect(output).not.toContain(text)
+  expect(output).not.toContain(sid)
+  expect(output).not.toContain('Bearer')
+})
+
+it('v2-сборка: генерация, чтение, публикация и модерация новых полей', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iskra-'))
+  temp.push(dir)
+  const path = join(dir, 'test.sqlite')
+  const { request, login } = start(path)
+  const sid = await login()
+  const bridgeIdea = createGenerator().parse('Лисёнок строит мостик в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: bridgeIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  expect(draft.game.schemaVersion).toBe(2)
+  expect('pieces' in draft.game.scenes[0]).toBe(true)
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(200)
+  const pub = await request('publications', sid, { versionId: draft.versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect('pieces' in pub.json().game.scenes[0]).toBe(true)
+  // модерация контакта в новых полях
+  const db = new Database(path)
+  try {
+    const change = db.prepare('UPDATE versions SET body=? WHERE id=?')
+    const game = draft.game
+    game.scenes[0].pieces[0].label = 'https://example.invalid'
+    change.run(JSON.stringify(game), draft.versionId)
+    expect((await request('publications', sid, { versionId: draft.versionId })).json().code).toBe(
+      'CONTENT',
+    )
+  } finally {
+    db.close()
   }
 })
