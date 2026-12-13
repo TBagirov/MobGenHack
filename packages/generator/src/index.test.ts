@@ -104,7 +104,7 @@ it('история про совёнка — формат v2 с поисково
 it('остальные планы — без поисковых сцен (schemaVersion 1)', async () => {
   const cases = [
     'Белка ищет волшебный орех в лесу',
-    'Робот строит мостик в лесу',
+    'Робот строит лунный маяк в космосе',
     'Кот ищет звёздную карту в космосе',
   ]
   for (const phrase of cases) {
@@ -138,4 +138,24 @@ it('внешние URL и HTML не принимаются в данных по�
     endings: { win: 'Победа.', retry: 'Ещё!' },
   }
   expect(GameSchema.safeParse(bad).success).toBe(false)
+})
+
+it('план «Построить мостик» — v2 со сборочной сценой первой', async () => {
+  const idea = gen.parse('Лисёнок строит мостик в лесу').idea
+  const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  expect(game.schemaVersion).toBe(2)
+  const first = game.scenes[0]
+  expect('pieces' in first).toBe(true)
+  if ('pieces' in first) {
+    expect(first.pieces.length).toBeGreaterThanOrEqual(2)
+    expect(first.places.length).toBeGreaterThanOrEqual(2)
+    for (const place of first.places) {
+      expect(place.x).toBeGreaterThanOrEqual(0)
+      expect(place.x).toBeLessThanOrEqual(100)
+      expect(first.pieces.some((piece) => piece.id === place.accepts)).toBe(true)
+    }
+    expect(first.complete.length).toBeGreaterThanOrEqual(3)
+    expect(first.skip.length).toBeGreaterThanOrEqual(3)
+  }
+  expect('choices' in game.scenes[1]).toBe(true)
 })

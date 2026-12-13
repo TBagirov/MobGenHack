@@ -59,10 +59,37 @@ const searchScene = z
     const points = s.items.map((item) => `${item.x},${item.y}`)
     return new Set(points).size === points.length
   })
-/** Формат v2: поисковая сцена только первой, затем две сцены выбора. */
+/** Сборочная сцена (v2): детали и места из разрешённых локальных изображений, уникальные id/координаты. */
+const assemblyId = z.enum(['plank', 'log', 'peg'])
+const assemblyPiece = z.strictObject({ id: assemblyId, label: text(2, 44) })
+const assemblyPlace = z.strictObject({
+  label: text(2, 44),
+  accepts: assemblyId,
+  x: z.number().finite().min(0).max(100),
+  y: z.number().finite().min(0).max(100),
+})
+const buildScene = z
+  .strictObject({
+    text: text(8, 160),
+    hint: text(3, 90),
+    pieces: z.array(assemblyPiece).min(2).max(5),
+    places: z.array(assemblyPlace).min(2).max(5),
+    complete: text(3, 100),
+    skip: text(3, 100),
+  })
+  .refine(
+    (s) =>
+      new Set(s.pieces.map((piece) => piece.id)).size === s.pieces.length &&
+      new Set(s.places.map((place) => `${place.x},${place.y}`)).size === s.places.length &&
+      new Set(s.places.map((place) => place.accepts)).size === s.places.length &&
+      s.places.every((place) => s.pieces.some((piece) => piece.id === place.accepts)),
+  )
+/** Формат v2: интерактивная сцена (поиск или сборка) только первой, затем две сцены выбора. */
 const storyV2 = z.strictObject({
   title: text(3, 48),
-  scenes: z.tuple([searchScene, scene, scene]).refine((s) => new Set(s.map((v) => v.text)).size === 3),
+  scenes: z
+    .tuple([z.union([searchScene, buildScene]), scene, scene])
+    .refine((s) => new Set(s.map((v) => v.text)).size === 3),
   endings: z
     .strictObject({ win: text(4, 130), retry: text(4, 130) })
     .refine((e) => e.win !== e.retry),
@@ -162,6 +189,26 @@ const searchTemplate = z.strictObject({
   complete: text(3, 100),
   skip: text(3, 100),
 })
+/** Шаблон сборочной сцены темы (v2): детали, места, complete и skip. */
+const buildTemplate = z
+  .strictObject({
+    text: text(8, 120),
+    hint: text(3, 90),
+    pieces: z.array(z.strictObject({ id: assemblyId, label: text(2, 44) })).min(2).max(5),
+    places: z
+      .array(
+        z.strictObject({
+          label: text(2, 44),
+          accepts: assemblyId,
+          x: z.number().finite().min(0).max(100),
+          y: z.number().finite().min(0).max(100),
+        }),
+      )
+      .min(2)
+      .max(5),
+    complete: text(3, 100),
+    skip: text(3, 100),
+  })
 const sceneTemplate = z
   .strictObject({
     text: text(8, 120),
@@ -178,7 +225,7 @@ const planSchema = z.strictObject({
   title: text(3, 48),
   win: text(4, 130),
   scenes: z
-    .array(z.union([sceneTemplate, searchTemplate]))
+    .array(z.union([sceneTemplate, searchTemplate, buildTemplate]))
     .length(3)
     .refine((rows) => new Set(rows.map((s) => s.text)).size === 3),
 })
