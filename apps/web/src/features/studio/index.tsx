@@ -27,10 +27,13 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [fallback, setFallback] = useState(false)
+  const [choosing, setChoosing] = useState(Boolean(base || initial))
+  const quickStart = !custom && !choosing
   const active = useRef<AbortController | null>(null)
   const pending = useRef<GenerationRequest | null>(null)
   useEffect(() => () => active.current?.abort(), [])
   function update(patch: Partial<Idea>) {
+    setChoosing(true)
     setIdea({ ...idea, ...patch })
     setError('')
     pending.current = null
@@ -67,13 +70,51 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
       if (active.current === controller) setBusy(false)
     }
   }
+  const start = !dirty && (
+    <div className="studio-actions stack">
+      <ErrorNote error={error} />
+      <Button className="primary create" onClick={() => run('auto')}>
+        <Sparkles />
+        {busy
+          ? 'Придумываем…'
+          : fallback
+            ? 'Повторить'
+            : base
+              ? 'Создать новую версию'
+              : 'Создать игру'}
+      </Button>
+      {fallback && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
+    </div>
+  )
+  const progress = busy && (
+    <div className="studio-actions stack">
+      <p role="status">{dirty ? 'Разбираем идею…' : 'Придумываем игру…'}</p>
+      <Button
+        onClick={() => {
+          active.current?.abort()
+          setBusy(false)
+        }}
+      >
+        Отменить
+      </Button>
+    </div>
+  )
   return (
     <div className="book studio">
       <div className="art">
-        <Illustration hero={idea.hero} art={theme?.art ?? 'book'} />
+        <Illustration hero={idea.hero} heroName={idea.heroName} art={theme?.art ?? 'book'} />
       </div>
       <section className="page">
         <Title>{base ? 'Измени игру' : 'Придумай игру'}</Title>
+        {quickStart && (
+          <div className="quick-start">
+            <p>
+              {idea.world} · {idea.heroName} · {idea.mission}
+            </p>
+            <fieldset disabled={busy || recording}>{start}</fieldset>
+            {progress}
+          </div>
+        )}
         {catalog.voiceEnabled && (
           <VoiceInput
             api={api}
@@ -156,8 +197,8 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
             </div>
           ) : (
             <>
-              <h2>Где?</h2>
-              <div className="worlds">
+              <h2 id="studio-world">Где?</h2>
+              <fieldset className="worlds" aria-labelledby="studio-world">
                 {themes.map((t) => {
                   const Icon = icons[t.art]
                   return (
@@ -171,9 +212,9 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                     </Button>
                   )
                 })}
-              </div>
-              <h2>Кто?</h2>
-              <div className="row heroes">
+              </fieldset>
+              <h2 id="studio-hero">Кто?</h2>
+              <fieldset className="row heroes" aria-labelledby="studio-hero">
                 {heroes.map((h) => (
                   <Button
                     key={h.id}
@@ -183,9 +224,9 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                     {h.label}
                   </Button>
                 ))}
-              </div>
-              <h2>Что сделать?</h2>
-              <div className="stack">
+              </fieldset>
+              <h2 id="studio-mission">Что сделать?</h2>
+              <fieldset className="stack" aria-labelledby="studio-mission">
                 {theme?.goals.map((g) => (
                   <Button
                     className="mission"
@@ -197,34 +238,13 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                     {g.label}
                   </Button>
                 ))}
-              </div>
+              </fieldset>
             </>
           )}
-          <ErrorNote error={error} />
-          {!dirty && (
-            <Button className="primary create" onClick={() => run('auto')}>
-              <Sparkles />
-              {busy
-                ? 'Придумываем…'
-                : fallback
-                  ? 'Повторить'
-                  : base
-                    ? 'Создать новую версию'
-                    : 'Создать игру'}
-            </Button>
-          )}
-          {fallback && !dirty && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
+          {dirty && <ErrorNote error={error} />}
+          {!quickStart && start}
         </fieldset>
-        {busy && (
-          <Button
-            onClick={() => {
-              active.current?.abort()
-              setBusy(false)
-            }}
-          >
-            Отменить
-          </Button>
-        )}
+        {!quickStart && progress}
       </section>
     </div>
   )
