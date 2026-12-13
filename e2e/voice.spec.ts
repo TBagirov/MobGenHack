@@ -2,7 +2,7 @@ import { test, expect, chromium, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 
-test('отмена записи и отказ разрешения сохраняют доступ к форме', async ({ baseURL }) => {
+test('отмена, сворачивание и отказ разрешения сохраняют доступ к форме', async ({ baseURL }) => {
   const browser = await chromium.launch({
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
   })
@@ -21,10 +21,38 @@ test('отмена записи и отказ разрешения сохран�
       if (req.url().endsWith('/voice')) requests.push(req.url())
     })
     await page.goto('/')
+    await page.evaluate(() => {
+      const { mediaDevices } = navigator
+      const capture = mediaDevices.getUserMedia.bind(mediaDevices)
+      mediaDevices.getUserMedia = async (options) => {
+        const stream = await capture(options)
+        const [track] = stream.getAudioTracks()
+        const stop = track.stop.bind(track)
+        track.stop = () => {
+          stop()
+          document.body.dataset.microphone = track.readyState
+        }
+        document.body.dataset.microphone = track.readyState
+        return stream
+      }
+    })
     await page.getByRole('button', { name: 'Войти' }).click()
     await page.getByText('Сказать идею').click()
     await expect(page.getByText(/Слушаю/)).toBeVisible()
     await page.getByText('Отменить').click()
+    await expect(page.locator('body')).toHaveAttribute('data-microphone', 'ended')
+    await page.getByText('Сказать идею').click()
+    await expect(page.getByText(/Слушаю/)).toBeVisible()
+    await expect(page.locator('body')).toHaveAttribute('data-microphone', 'live')
+    await page.evaluate(() => {
+      const state = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+      if (state) Object.defineProperty(document, 'visibilityState', state)
+      else Reflect.deleteProperty(document, 'visibilityState')
+    })
+    await expect(page.getByRole('alert')).toContainText('Запись остановлена')
+    await expect(page.locator('body')).toHaveAttribute('data-microphone', 'ended')
     await page.evaluate(() => {
       Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
         value: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')),
