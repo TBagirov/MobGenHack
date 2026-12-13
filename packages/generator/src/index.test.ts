@@ -115,29 +115,23 @@ it('остальные планы — без поисковых сцен (schema
   }
 })
 
-it('внешние URL и HTML не принимаются в данных поисковой сцены', () => {
-  const bad = {
-    schemaVersion: 2,
-    idea: gen.parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea,
-    art: 'forest',
-    title: 'Дорога к гнезду',
-    scenes: [
-      {
-        text: 'Текст сцены достаточной длины для проверки.',
-        hint: 'Подсказка',
-        items: [
-          { id: 'feather', label: 'Перо', x: 10, y: 10 },
-          { id: 'feather', label: 'https://evil.example', x: 50, y: 50 },
-        ],
-        complete: 'Готово',
-        skip: 'Пропустить',
-      },
-      { text: 'Вторая сцена выбора.', hint: 'h', choices: [{ label: 'a', feedback: 'f', stars: 1 }, { label: 'b', feedback: 'f', stars: 0 }] },
-      { text: 'Третья сцена выбора.', hint: 'h', choices: [{ label: 'a', feedback: 'f', stars: 1 }, { label: 'b', feedback: 'f', stars: 0 }] },
-    ],
-    endings: { win: 'Победа.', retry: 'Ещё!' },
-  }
-  expect(GameSchema.safeParse(bad).success).toBe(false)
+it('схема поисковой сцены строгая: id из списка, координаты в границах, лишние ключи', () => {
+  const source = async () =>
+    (await gen.build(gen.parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea, 'rules', 'a', new AbortController().signal)).game
+  return source().then((game) => {
+    if (game.schemaVersion !== 2 || !('items' in game.scenes[0])) throw Error('нужна поисковая сцена')
+    const valid = structuredClone(game)
+    expect(GameSchema.safeParse(valid).success).toBe(true)
+    const badId = structuredClone(game)
+    ;(badId.scenes[0] as { items: { id: string }[] }).items[0].id = 'external-image'
+    expect(GameSchema.safeParse(badId).success).toBe(false)
+    const badXY = structuredClone(game)
+    ;(badXY.scenes[0] as { items: { x: number }[] }).items[0].x = 101
+    expect(GameSchema.safeParse(badXY).success).toBe(false)
+    const extra = structuredClone(game) as { scenes: { items: object[] }[] } & Record<string, unknown>
+    Object.assign(extra.scenes[0].items[0], { url: 'https://example.invalid/p.png' })
+    expect(GameSchema.safeParse(extra).success).toBe(false)
+  })
 })
 
 it('план «Построить мостик» — v2 со сборочной сценой первой', async () => {

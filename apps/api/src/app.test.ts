@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createGenerator } from '@iskra/generator'
 import { buildApp } from './app'
+import games from '../../../spec/games.json'
 import { checkContent } from './policy'
 const origin = 'http://localhost:3000'
 const opened: ReturnType<typeof buildApp>[] = []
@@ -333,15 +334,26 @@ it('формат v2: контент с контактом в поисковых 
   expect(read.statusCode).toBe(422)
 })
 
-it('регрессия v1: снимок schemaVersion=1 читается и публикуется без изменений', async () => {
-  const { request, login } = start()
+it('регрессия v1: исторический снимок schemaVersion=1 читается и публикуется без изменений', async () => {
+  const path = testDatabase()
+  const { request, login } = start(path)
   const sid = await login()
-  const v1 = createGenerator().parse('Робот ищет звёздную карту в космосе').idea
-  const gen = await request('generations', sid, { idea: v1, requestId: randomUUID(), mode: 'rules' })
-  expect(gen.json().game.schemaVersion).toBe(1)
-  const pub = await request('publications', sid, { versionId: gen.json().versionId })
+  const gen = await request('generations', sid, input())
+  const { versionId } = gen.json()
+  const db = new Database(path)
+  try {
+    // вставляем тело исторической v1-игры из spec/games.json вместо сгенерированного
+    db.prepare('UPDATE versions SET body=? WHERE id=?').run(JSON.stringify(games[0]), versionId)
+  } finally {
+    db.close()
+  }
+  const read = await request(`drafts/${versionId}`, sid)
+  expect(read.statusCode, read.body).toBe(200)
+  expect(read.json().game).toEqual(games[0])
+  expect(read.json().game.schemaVersion).toBe(1)
+  const pub = await request('publications', sid, { versionId })
   expect(pub.statusCode, pub.body).toBe(200)
-  expect(pub.json().game.schemaVersion).toBe(1)
+  expect(pub.json().game).toEqual(games[0])
 })
 
 it('HTTP-матрица модерации: отказ на всех точках входа, лента пуста', async () => {
@@ -361,12 +373,15 @@ it('HTTP-матрица модерации: отказ на всех точка�
   await refused('ideas/parse', { text: 'Лес и сайт.рф' }, 'сайт.рф')
   await refused('ideas/parse', { text: 'Лес и дурак' }, 'дурак')
   await refused('ideas/parse', { text: 'мой теле грам' }, 'теле грам')
+  await refused('ideas/parse', { text: 'Лес и ftp://example.test' }, 'ftp://example.test')
+  await refused('ideas/parse', { text: 'Лес и //example.edu' }, '//example.edu')
   const safe = await request('ideas/parse', sid, { text: 'Лисёнок и 3 звезды' })
   expect(safe.statusCode).toBe(200)
   expect(safe.json().idea.heroName).toBe('Лисёнок')
   await refused('generations', { ...input(), idea: { ...idea, world: 'https://example.invalid' } }, 'https://example.invalid')
   await refused('generations', { ...input(), idea: { ...idea, heroName: 'test@example.invalid' } }, 'test@example.invalid')
   await refused('generations', { ...input(), idea: { ...idea, mission: 'дурак' } }, 'дурак')
+  await refused('generations', { ...input(), idea: { ...idea, heroName: '<!--Лис-->' } }, '<!--Лис-->')
   expect((await request('feed', sid)).json().items).toEqual([])
 })
 
@@ -378,6 +393,7 @@ it('не выводит текст запроса, речь и секреты в
     vi.spyOn(console, m).mockImplementation(() => {}),
   )
   const sent = ['test@example.invalid', 'дурак', 'секретная фраза про совёнка']
+  let output = ''
   try {
     await request('ideas/parse', sid, { text: `Лес и ${sent[0]}` })
     await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[1] } })
@@ -385,10 +401,16 @@ it('не выводит текст запроса, речь и секреты в
     gen.build = () => new Promise(() => {})
     await request('generations', sid, { ...input(), idea: { ...idea, mission: sent[2] } })
     gen.build = build
+    console.log('контрольный вывод шпиона')
   } finally {
+    // читать историю ДО mockRestore: восстановление очищает mock.calls
+    output = spies
+      .flatMap((spy) => spy.mock.calls.flat())
+      .map(String)
+      .join(' ')
     for (const spy of spies) spy.mockRestore()
   }
-  const output = spies.flatMap((spy) => spy.mock.calls.flat()).map(String).join(' ')
+  expect(output).toContain('контрольный вывод шпиона') // шпион доказуемо рабочий
   for (const text of sent) expect(output).not.toContain(text)
   expect(output).not.toContain(sid)
   expect(output).not.toContain('Bearer')

@@ -27,6 +27,9 @@ it.each([
   'вот мой номер +7 (000) 000 00 00',
   'убить дракона',
   '<script>текст</script>',
+  'ftp://example.test',
+  '//example.edu/путь',
+  '<!--Лис-->',
 ])('отклоняет строку %s', (s) => expect(() => checkContent(s)).toThrow('CONTENT'))
 it('обнаруживает разнесённые по полям контакты', () => {
   expect(() => checkContent({ text: '123 45', nested: [{ answer: '67 89' }] })).toThrow('CONTENT')
