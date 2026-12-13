@@ -11,7 +11,7 @@ export class Failure extends Error {
 }
 
 const contact =
-  /(?:https?|ftp):|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<!--|\/\/[\p{L}\d-]+\.[\p{L}]{2,}|<\/?[a-z][^>]*>/iu
+  /(?:https?|ftp):|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<!--|\/\/(?=[\p{L}\d\[])[\p{L}\d.\-\[\]:]+|<\/?[a-z][^>]*>/iu
 const unsuitable = /порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
 
 function collect(item: unknown): string[] {

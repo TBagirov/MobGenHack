@@ -49,7 +49,7 @@ it('сохраняет свободное имя, материал и задач
   expect(needsReview).toBe(true)
   expect(idea).toMatchObject({ heroName: 'Барсук', goal: 'build', mission: 'Собрать мост из нот' })
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
-  expect(game.scenes[0].text).toContain('ноты')
+  expect(game.scenes[0].text).toContain('мост из нот') // материал процитирован в первой сцене
   expect(game.scenes[2].text).toContain('берегами')
 })
 it('учитывает букву ё и не путает совёнка с героем', () => {
@@ -162,10 +162,11 @@ it('смена только мира при канонической мисси�
   }
   const forest = await make('forest', 'Лес')
   const space = await make('space', 'Космос')
+  // смысловое изменение: и текст задания, и вариант ответа (не декоративный префикс)
   const diff = forest.scenes.filter((scene, i) => {
     const other = space.scenes[i]
     const label = (s: typeof scene) => ('choices' in s ? s.choices[0].label : s.text)
-    return scene.text !== other.text || label(scene) !== label(other)
+    return scene.text !== other.text && label(scene) !== label(other)
   }).length
   expect(diff).toBeGreaterThanOrEqual(2)
 })
