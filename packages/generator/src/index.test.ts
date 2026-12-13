@@ -154,24 +154,38 @@ it('план «Построить мостик» — v2 со сборочной 
   expect('choices' in game.scenes[1]).toBe(true)
 })
 
-it('смена только мира при канонической миссии меняет минимум две сцены', async () => {
-  // миссия «Найти жемчужину» канонична для океана; сравниваем два ДРУГИХ мира
-  const make = async (themeId: string, world: string) => {
-    const idea = { ...gen.parse('Кот ищет жемчужину в океане').idea, themeId, world }
-    return (await gen.build(idea, 'rules', 'a', new AbortController().signal)).game
-  }
-  const forest = await make('forest', 'Лес')
-  const space = await make('space', 'Космос')
-  // смысловое изменение: и текст задания, и вариант ответа (не декоративный префикс)
-  const diff = forest.scenes.filter((scene, i) => {
-    const other = space.scenes[i]
-    const answers = (s: typeof scene) =>
-      'choices' in s ? s.choices.map((c) => c.label).sort().join('|') : s.text
-    return scene.text !== other.text && answers(scene) !== answers(other)
-  }).length
-  expect(diff).toBeGreaterThanOrEqual(2)
+it('смена только мира меняет минимум два задания для разных пар миров и целей', async () => {
+  const base = gen.parse('Кот ищет жемчужину в океане').idea
+  const pairs = [
+    ['Лес', 'Космос'],
+    ['Луг', 'Лёд'],
+    ['АБВ', 'ВБА'],
+    ['Небесный город', 'Долина волшебных фонарей'],
+  ]
+  const goals = ['find', 'rescue', 'build'] as const
+  const missions = { find: 'Найти жемчужину', rescue: 'Спасти котёнка', build: 'Построить мостик' }
+  const make = async (world: string, goal: (typeof goals)[number]) =>
+    (
+      await gen.build(
+        { ...base, themeId: 'custom', world, goal, mission: missions[goal] },
+        'rules',
+        'a',
+        new AbortController().signal,
+      )
+    ).game
+  for (const goal of goals)
+    for (const [a, b] of pairs) {
+      const ga = await make(a, goal)
+      const gb = await make(b, goal)
+      const diff = ga.scenes.filter((scene, i) => {
+        const other = gb.scenes[i]
+        const answers = (s: typeof scene) =>
+          'choices' in s ? s.choices.map((c) => c.label).sort().join('|') : s.text
+        return scene.text !== other.text && answers(scene) !== answers(other)
+      }).length
+      expect(diff, `${goal}: ${a} vs ${b}`).toBeGreaterThanOrEqual(2)
+    }
 })
-
 it('собственный мир и предмет отражены в действиях и итоге', async () => {
   const base = gen.parse('Кот ищет звёздный ключ').idea
   const idea = { ...base, themeId: 'custom', world: 'Мастерская облаков', mission: 'Найти звёздный ключ' }
