@@ -159,3 +159,29 @@ it('план «Построить мостик» — v2 со сборочной 
   }
   expect('choices' in game.scenes[1]).toBe(true)
 })
+
+it('смена только мира при канонической миссии меняет минимум две сцены', async () => {
+  // миссия «Найти жемчужину» канонична для океана; сравниваем два ДРУГИХ мира
+  const make = async (themeId: string, world: string) => {
+    const idea = { ...gen.parse('Кот ищет жемчужину в океане').idea, themeId, world }
+    return (await gen.build(idea, 'rules', 'a', new AbortController().signal)).game
+  }
+  const forest = await make('forest', 'Лес')
+  const space = await make('space', 'Космос')
+  const diff = forest.scenes.filter((scene, i) => {
+    const other = space.scenes[i]
+    const label = (s: typeof scene) => ('choices' in s ? s.choices[0].label : s.text)
+    return scene.text !== other.text || label(scene) !== label(other)
+  }).length
+  expect(diff).toBeGreaterThanOrEqual(2)
+})
+
+it('собственный мир и предмет отражены в действиях и итоге', async () => {
+  const base = gen.parse('Кот ищет звёздный ключ').idea
+  const idea = { ...base, themeId: 'custom', world: 'Мастерская облаков', mission: 'Найти звёздный ключ' }
+  const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  const texts = JSON.stringify(game.scenes)
+  expect(texts).toContain('Мастерская облаков')
+  expect(texts).toContain('ключ')
+  expect(game.endings.win).toContain('ключ')
+})

@@ -64,6 +64,16 @@ test('автор меняет игру, второй игрок открывае
   await expect(b.getByText('Изменить')).toHaveCount(0)
   await press(b, 'Сделать свою версию')
   await expect(b.getByRole('button', { name: 'Построить мостик', pressed: true })).toBeVisible()
+  // ремикс до публикации с отдельным автором
+  await press(b, 'Создать игру')
+  await play(b)
+  await press(b, 'Опубликовать')
+  const remixResponse = b.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(b, 'Подтвердить публикацию')
+  const remix = await (await remixResponse).json()
+  expect(remix.publicationId).not.toBe(publicationId)
+  await press(b, 'Открыть ленту')
+  await expect(b.getByRole('article').filter({ hasText: 'Мост над ручьём' })).toHaveCount(2)
   await b.close()
 })
 test('малый экран, клавиатура и свободный ввод', async ({ page }) => {
@@ -289,4 +299,72 @@ test('сборка мостика: пропуск без звезды', async ({
   await expect(page.getByText('0 / 3')).toBeVisible()
   await press(page, 'Дальше')
   await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+})
+
+async function collectSceneTexts(p: Page) {
+  const texts: string[] = []
+  for (let i = 1; i <= 3; i++) {
+    await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
+    texts.push((await p.locator('section.page > p').first().textContent()) ?? '')
+    if (i === 1) texts.push((await p.locator('section.page small').first().textContent()) ?? '')
+    if ((await p.locator('.search-scene').count()) > 0) {
+      for (const target of await p.locator('.search-item').all()) await target.click()
+    } else if ((await p.locator('.build-scene').count()) > 0) {
+      const places = p.locator('.build-place')
+      const total = await places.count()
+      for (let k = 0; k < total; k++) {
+        const accepts = await places.nth(k).getAttribute('data-accepts')
+        await p.locator(`.build-piece[data-piece-id="${accepts}"]`).click()
+        await places.nth(k).click()
+      }
+    } else {
+      await p.locator('.choice').first().click()
+    }
+    await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
+  }
+  return texts
+}
+
+test('T08 через Studio: смена только мира удерживает миссию и меняет сцены', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Своя идея')
+  await page.locator('textarea').fill('Кот ищет жемчужину в океане')
+  await press(page, 'Разобрать идею')
+  // вернуться из custom-режима к выбору темы; разбор уже поставил океан
+  await press(page, 'Выбрать')
+  await expect(page.getByRole('button', { name: 'Океан', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await press(page, 'Создать игру')
+  const ocean = await collectSceneTexts(page)
+  await press(page, 'Изменить')
+  await press(page, 'Лес')
+  await press(page, 'Найти волшебный орех')
+  // custom-режим открывает поля Мир/Герой/Цель; миссию удерживаем исходной
+  await press(page, 'Своя идея')
+  await expect(page.getByLabel('Цель', { exact: true })).toBeVisible()
+  await page.getByLabel('Цель', { exact: true }).fill('Найти жемчужину')
+  await press(page, 'Создать новую версию')
+  const forest = await collectSceneTexts(page)
+  expect(forest[1]).toContain('Найти жемчужину') // миссия удержана
+  const oceanScenes = ocean.filter((_, i) => i !== 1)
+  const forestScenes = forest.filter((_, i) => i !== 1)
+  expect(oceanScenes.filter((text, i) => text !== forestScenes[i]).length).toBeGreaterThanOrEqual(2)
+})
+
+test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Своя идея')
+  await page.locator('textarea').fill('В мастерской облаков найти звёздный ключ')
+  await press(page, 'Разобрать идею')
+  await expect(page.getByLabel('Мир', { exact: true })).toBeVisible()
+  await page.getByLabel('Мир', { exact: true }).fill('Мастерская облаков')
+  await page.getByLabel('Цель', { exact: true }).fill('Найти звёздный ключ')
+  await press(page, 'Создать игру')
+  const texts = await collectSceneTexts(page)
+  expect(texts.join(' ')).toContain('Мастерская облаков')
+  expect(texts.join(' ')).toContain('ключ')
 })
