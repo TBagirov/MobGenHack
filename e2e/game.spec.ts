@@ -9,6 +9,16 @@ async function play(p: Page) {
       const total = await targets.count()
       for (let k = 0; k < total; k++) await targets.nth(k).click()
       await expect(p.getByText('Дальше', { exact: true })).toBeVisible()
+    } else if ((await p.locator('.build-scene').count()) > 0) {
+      // сборочная сцена: выбрать деталь → выбрать место для каждого места
+      const places = p.locator('.build-place')
+      const total = await places.count()
+      for (let k = 0; k < total; k++) {
+        const accepts = await places.nth(k).getAttribute('data-accepts')
+        await p.locator(`.build-piece[data-piece-id="${accepts}"]`).click()
+        await places.nth(k).click()
+      }
+      await expect(p.getByText('Дальше', { exact: true })).toBeVisible()
     } else {
       await p.locator('.choice').first().click()
     }
@@ -205,4 +215,78 @@ test('передача: автор создаёт игру с поиском, п
   await expect(b.getByText('Найдено 0 из 3')).toBeVisible() // нулевой прогресс
   await play(b)
   await expect(b.getByText('Изменить')).toHaveCount(0)
+})
+
+test('сборка мостика: клик, drag мышью, клавиатура, пропуск и 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Построить мостик')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.build-scene')).toBeVisible()
+  await expect(page.getByText('Собрано 0 из 3')).toBeVisible()
+
+  // 320 px: места и детали ≥48 px, без перекрытий, без горизонтальной прокрутки
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  const boxes = []
+  for (const el of await page.locator('.build-place').all()) {
+    const box = await el.boundingBox()
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(48)
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(48)
+    boxes.push(box)
+  }
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i],
+        b = boxes[j]
+      if (!a || !b) continue
+      const overlap =
+        a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+      expect(overlap).toBe(false)
+    }
+
+  // клик: неверная деталь даёт подсказку и не засчитывается
+  await page.locator('.build-piece[data-piece-id="log"]').click()
+  await page.locator('.build-place[data-accepts="plank"]').click()
+  await expect(page.getByText('Эта деталь сюда не подходит.')).toBeVisible()
+  await expect(page.getByText('Собрано 0 из 3')).toBeVisible()
+
+  // drag мышью: доска → пролёт
+  const piece = page.locator('.build-piece[data-piece-id="plank"]')
+  const place = page.locator('.build-place[data-accepts="plank"]')
+  const from = await piece.boundingBox()
+  const to = await place.boundingBox()
+  if (!from || !to) throw new Error('нет геометрии')
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.getByText('Собрано 1 из 3')).toBeVisible()
+
+  // клавиатура: Tab/Enter на деталь → Tab/Enter на место
+  await page.locator('.build-piece[data-piece-id="log"]').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('.build-place[data-accepts="log"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Собрано 2 из 3')).toBeVisible()
+
+  // последняя деталь кликом → complete и «Дальше»
+  await page.locator('.build-piece[data-piece-id="peg"]').click()
+  await page.locator('.build-place[data-accepts="peg"]').click()
+  await expect(page.getByText('Мостик готов! Можно идти дальше.')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+})
+
+test('сборка мостика: пропуск без звезды', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Построить мостик')
+  await press(page, 'Создать игру')
+  await expect(page.locator('.build-scene')).toBeVisible()
+  await press(page, 'Продолжить без звезды')
+  await expect(page.getByText(/Пока без мостика/)).toBeVisible()
+  await expect(page.getByText('0 / 3')).toBeVisible()
+  await press(page, 'Дальше')
+  await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
 })

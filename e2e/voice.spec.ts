@@ -33,9 +33,9 @@ test('отмена записи и отказ разрешения сохран�
     await page.getByText('Сказать идею').click()
     await expect(page.getByRole('alert')).toContainText('микрофон')
     expect(requests).toEqual([])
-    // дефолтная студия — лесная история с поисковой первой сценой;
-    // для проверки формы выбора переключиться на цель без поиска (P7)
-    await press(page, 'Построить мостик')
+    // дефолтная студия — лесная история с интерактивной первой сценой;
+    // для проверки формы выбора переключиться на чисто-выборочную цель
+    await press(page, 'Найти волшебный орех')
     await page.getByText('Создать игру').click()
     await expect(page.locator('.choice')).toHaveCount(2)
   } finally {

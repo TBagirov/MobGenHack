@@ -521,3 +521,82 @@ article h2 {
   width: 34px;
   height: 34px;
 }
+
+/* Сборочная сцена (формат v2) */
+.build-scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 600 / 540;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--leaf);
+}
+.build-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.build-place {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 48px;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 2px dashed var(--line);
+  border-radius: 14px;
+  background: #fffef9d9;
+  cursor: pointer;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+.build-place:focus-visible,
+.build-piece:focus-visible {
+  outline: 3px solid #9a4105;
+  outline-offset: 2px;
+}
+.build-place[data-filled] {
+  border-style: solid;
+  border-color: var(--primary);
+  background: var(--leaf);
+  color: var(--primary);
+}
+.build-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.build-piece {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  cursor: grab;
+  touch-action: none;
+}
+.build-piece[data-picked] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px #15604f33;
+}
+.build-art {
+  width: 34px;
+  height: 34px;
+}
+.build-ghost {
+  position: fixed;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background: #15604f22;
+  pointer-events: none;
+  z-index: 20;
+}
