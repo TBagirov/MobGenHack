@@ -368,3 +368,18 @@ test('T08 через Studio: собственный мир и предмет в�
   expect(texts.join(' ')).toContain('Мастерская облаков')
   expect(texts.join(' ')).toContain('ключ')
 })
+
+test('T19: пятая тема из JSON появляется без правок UI и публикуется', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Мастерская')
+  await expect(page.getByRole('button', { name: 'Найти потерянную шестерёнку' })).toBeVisible()
+  await press(page, 'Создать игру')
+  await expect(page.getByText('Шестерёнка под верстаком')).toBeVisible()
+  await play(page)
+  await press(page, 'Опубликовать')
+  const response = page.waitForResponse((r) => r.url().endsWith('/publications'))
+  await press(page, 'Подтвердить публикацию')
+  expect((await response).status()).toBe(200)
+  await expect(page.getByText(/Игра в ленте/)).toBeVisible()
+})
