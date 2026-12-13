@@ -15,39 +15,32 @@ function terrain(world: string, goal: Idea['goal']): Task {
     rescue: 'За дверью ждут помощи',
     build: 'За дверью лежат инструменты',
   }
+  const count = Array.from(world).length
   return task(
-    `${destination[goal]}. На ней надпись «${world}». Какая буква в начале?`,
-    'Читай слева направо.',
-    `Буква ${world[0].toUpperCase()}`,
-    world[0].toUpperCase() === 'Л' ? 'Буква М' : 'Буква Л',
+    `${destination[goal]}. На двери надпись «${world}» и по замочку на каждую букву. Сколько замочков?`,
+    'Посчитай буквы названия.',
+    `Ответ ${count}`,
+    `Ответ ${count + 1}`,
     'Дверь открылась!',
-    `Первая буква — ${world[0].toUpperCase()}.`,
+    `Букв в названии — ${count}.`,
   )
 }
 export function freePlan({ world, mission, goal }: Idea) {
   const gate = terrain(world, goal)
   // мир должен влиять минимум на две сцены (T08), а не только на среднюю «дверь»
-  const open = (t: Task): Task => ({ ...t, text: `Мир «${world}». ${t.text}`.slice(0, 160) })
+  // мир должен менять само задание и ответы минимум в двух сценах (T08), а не только префикс
+  const letter = world[0].toUpperCase()
+  const other = Array.from('АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЫЭЮЯ').find((c) => c !== letter) ?? 'А'
+  const worldTask = task(
+    `В мире «${world}» ищем ${mission.slice(0, 60)}. На воротах табличка. С какой буквы начинается название мира?`,
+    'Прочитай название мира.',
+    `Буква ${letter}`,
+    `Буква ${other}`,
+    'Табличка прочитана!',
+    `Первая буква мира — ${letter}.`,
+  )
   const label = mission.slice(0, 38)
   if (goal === 'build') {
-    const music = /нот|музык|песн|мелод/iu.test(mission)
-    const first = music
-      ? task(
-          'На чертеже три ноты. Каждая звучит один раз. Как повторить музыку?',
-          'Дай каждой ноте свой звук.',
-          'Три хлопка',
-          'Один хлопок',
-          'Ритм совпал!',
-          'Каждой ноте нужен свой хлопок.',
-        )
-      : task(
-          'Чтобы начать постройку, выбери ровную площадку. Рядом склон и поляна.',
-          'Где детали не покатятся?',
-          'На поляне',
-          'На склоне',
-          'Детали лежат ровно.',
-          'Детали скатились. Переносим их на поляну.',
-        )
     const last = /мост|дорог/iu.test(mission)
       ? task(
           'Между берегами четыре шага. Доски длиной в два шага. Сколько досок нужно в ряд?',
@@ -67,7 +60,7 @@ export function freePlan({ world, mission, goal }: Idea) {
         )
     return {
       title: label,
-      scenes: [open(first), gate, last],
+      scenes: [worldTask, gate, last],
       win: `${mission} готово в мире «${world}»! Можно позвать друзей.`.slice(0, 130),
     }
   }
@@ -75,14 +68,14 @@ export function freePlan({ world, mission, goal }: Idea) {
     return {
       title: label,
       scenes: [
-        open(task(
+        task(
           'Слева за холмом мигает огонёк. Это сигнал о помощи! Справа тихо.',
           'Следуй за огоньком.',
           'Идти налево',
           'Идти направо',
           'Сигнал стал ярче.',
           'Сигнал пропал. Повернём налево.',
-        )),
+        ),
         gate,
         task(
           'До дома ведут два пути. На коротком тропинку затопило, на длинном сухо.',
@@ -96,39 +89,28 @@ export function freePlan({ world, mission, goal }: Idea) {
       win: `${mission} — всё в безопасности в мире «${world}»!`.slice(0, 130),
     }
   const word = mission.match(/[\p{L}\p{N}]+/gu)?.at(-1) ?? mission
-  const first = Array.from(word.toUpperCase())[0]
   const count = Array.from(word).length
   const sound = /колокол|звон|песн|музык/iu.test(mission)
-  return {
-    title: label,
-    scenes: [
-      open(sound
-        ? task(
-            'За башней слышен звон, а за холмом шумит ветер. Где искать источник мелодии?',
-            'Прислушайся к звону.',
-            'За башней',
-            'За холмом',
-            'Звон всё ближе!',
-            'Тут ветер. Вернёмся к башне.',
-          )
-        : task(
-            `На карте зашифровано слово «${word}». С какой буквы оно начинается?`,
-            'Прочитай самое начало.',
-            `Буква ${first}`,
-            first === 'А' ? 'Буква Б' : 'Буква А',
-            'След найден!',
-            `Нужная буква — ${first}.`,
-          )),
-      gate,
-      task(
+  const last = sound
+    ? task(
+        'За башней слышен звон, а за холмом шумит ветер. Где искать источник мелодии?',
+        'Прислушайся к звону.',
+        'За башней',
+        'За холмом',
+        'Звон всё ближе!',
+        'Тут ветер. Вернёмся к башне.',
+      )
+    : task(
         `Тайник откроется, если сосчитать знаки в слове «${word}». Сколько их?`,
         'Считай слева направо.',
         `Ответ ${count}`,
         `Ответ ${count + 1}`,
         'Шифр совпал!',
         `Пересчитаем. Ответ — ${count}.`,
-      ),
-    ],
+      )
+  return {
+    title: label,
+    scenes: [worldTask, gate, last],
     win: `${mission} — тайник открыт в мире «${world}»!`.slice(0, 130),
   }
 }

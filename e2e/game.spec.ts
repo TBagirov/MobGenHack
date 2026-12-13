@@ -329,12 +329,12 @@ test('сборка мостика: пропуск без звезды', async ({
 })
 
 async function collectSceneTexts(p: Page) {
-  const texts: string[] = []
-  // (в конце добавляется текст итога)
+  const scenes: string[] = []
+  let mission = ''
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
-    texts.push((await p.locator('section.page > p').first().textContent()) ?? '')
-    if (i === 1) texts.push((await p.locator('section.page small').first().textContent()) ?? '')
+    scenes.push((await p.locator('section.page > p').first().textContent()) ?? '')
+    if (i === 1) mission = (await p.locator('section.page small').first().textContent()) ?? ''
     if ((await p.locator('.search-scene').count()) > 0) {
       for (const target of await p.locator('.search-item').all()) await target.click()
     } else if ((await p.locator('.build-scene').count()) > 0) {
@@ -350,8 +350,8 @@ async function collectSceneTexts(p: Page) {
     }
     await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
   }
-  texts.push((await p.locator('section.page > p').first().textContent()) ?? '')
-  return texts
+  const ending = (await p.locator('section.page > p').first().textContent()) ?? ''
+  return { scenes, mission, ending }
 }
 
 test('T08 через Studio: смена только мира удерживает миссию и меняет сцены', async ({ page }) => {
@@ -377,10 +377,9 @@ test('T08 через Studio: смена только мира удерживае
   await page.getByLabel('Цель', { exact: true }).fill('Найти жемчужину')
   await press(page, 'Создать новую версию')
   const forest = await collectSceneTexts(page)
-  expect(forest[1]).toContain('Найти жемчужину') // миссия удержана
-  const oceanScenes = ocean.filter((_, i) => i !== 1)
-  const forestScenes = forest.filter((_, i) => i !== 1)
-  expect(oceanScenes.filter((text, i) => text !== forestScenes[i]).length).toBeGreaterThanOrEqual(2)
+  expect(forest.mission).toContain('Найти жемчужину') // миссия удержана
+  // сравниваются только сцены, не финал
+  expect(ocean.scenes.filter((text, i) => text !== forest.scenes[i]).length).toBeGreaterThanOrEqual(2)
 })
 
 test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
@@ -393,9 +392,10 @@ test('T08 через Studio: собственный мир и предмет в�
   await page.getByLabel('Мир', { exact: true }).fill('Мастерская облаков')
   await page.getByLabel('Цель', { exact: true }).fill('Найти звёздный ключ')
   await press(page, 'Создать игру')
-  const texts = await collectSceneTexts(page)
-  expect(texts.join(' ')).toContain('Мастерская облаков')
-  expect(texts.join(' ')).toContain('ключ')
+  const result = await collectSceneTexts(page)
+  expect(result.scenes.join(' ')).toContain('Мастерская облаков')
+  expect(result.scenes.join(' ')).toContain('ключ')
+  expect(result.ending).toContain('ключ') // своя идея отражена в итоге
 })
 
 test('T19: пятая тема из JSON появляется без правок UI и публикуется', async ({ page }) => {
