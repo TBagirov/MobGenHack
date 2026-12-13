@@ -72,7 +72,7 @@ export function Player({
   return (
     <div className="book player">
       <div className="art">
-        <Illustration art={game.art} hero={game.idea.hero} />
+        <Illustration art={game.art} hero={game.idea.hero} heroName={game.idea.heroName} />
       </div>
       <section className="page stack">
         <div className="row status">
