@@ -4,7 +4,7 @@
 
 Windows, Node.js 22.12.0, npm 10.9.0. `npm ci`, `npm run check` (102 теста), `npx playwright install chromium --only-shell`, `npm run e2e` (21 сценарий) успешны. Для отдельного прогона после сборки: `npm run e2e -- e2e/revision.spec.ts`.
 
-T05 и T06 пройдены в `e2e/provider.spec.ts` с локальным HTTP-двойником модели. Исправлен разбор места, проверены 15 планов. Далее — расшифровки из `docs/qa/voice.md` и задания в `packages/generator/src/free.ts`.
+T05 и T06 пройдены в `e2e/provider.spec.ts` с локальным HTTP-двойником модели. Исправлен разбор места, проверены 15 планов, обновлены задачи свободных идей. Далее — итоговый прогон и передача Максу.
 
 ## Архив передачи 03 → 04
 
