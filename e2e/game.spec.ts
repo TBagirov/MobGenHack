@@ -329,15 +329,15 @@ test('сборка мостика: пропуск без звезды', async ({
 })
 
 async function collectSceneTexts(p: Page) {
-  const scenes: string[] = []
+  const scenes: { text: string; answers: string }[] = []
   let mission = ''
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
     const text = (await p.locator('section.page > p').first().textContent()) ?? ''
     const answers = await p
       .locator('.choice')
-      .evaluateAll((els) => els.map((e) => e.textContent?.trim()).sort())
-    scenes.push(`${text} || ${answers.join('|')}`)
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()).sort().join('|'))
+    scenes.push({ text, answers })
     if (i === 1) mission = (await p.locator('section.page small').first().textContent()) ?? ''
     if ((await p.locator('.search-scene').count()) > 0) {
       for (const target of await p.locator('.search-item').all()) await target.click()
@@ -382,8 +382,13 @@ test('T08 через Studio: смена только мира удерживае
   await press(page, 'Создать новую версию')
   const forest = await collectSceneTexts(page)
   expect(forest.mission).toContain('Найти жемчужину') // миссия удержана
-  // сравниваются только сцены, не финал
-  expect(ocean.scenes.filter((text, i) => text !== forest.scenes[i]).length).toBeGreaterThanOrEqual(2)
+  // сравниваются только сцены, не финал; меняться должны И текст, И ответы
+  expect(
+    ocean.scenes.filter(
+      (scene, i) =>
+        scene.text !== forest.scenes[i].text && scene.answers !== forest.scenes[i].answers,
+    ).length,
+  ).toBeGreaterThanOrEqual(2)
 })
 
 test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
@@ -397,8 +402,9 @@ test('T08 через Studio: собственный мир и предмет в�
   await page.getByLabel('Цель', { exact: true }).fill('Найти звёздный ключ')
   await press(page, 'Создать игру')
   const result = await collectSceneTexts(page)
-  expect(result.scenes.join(' ')).toContain('Мастерская облаков')
-  expect(result.scenes.join(' ')).toContain('ключ')
+  const sceneText = result.scenes.map((scene) => scene.text).join(' ')
+  expect(sceneText).toContain('Мастерская облаков')
+  expect(sceneText).toContain('ключ')
   expect(result.ending.length).toBeGreaterThan(10) // итог отрисован (win-итог с идеей проверен юнит-тестом)
 })
 
