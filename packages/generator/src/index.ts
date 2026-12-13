@@ -7,6 +7,7 @@ import {
   type Idea,
   type Scene,
   type SearchScene,
+  type BuildScene,
   type ThemePack,
 } from '@iskra/contracts'
 import { freePlan } from './free'
@@ -26,6 +27,9 @@ type SceneTemplate = ThemePack['plans'][number]['scenes'][number]
 function isSearchTemplate(scene: SceneTemplate): scene is Extract<SceneTemplate, { items: unknown[] }> {
   return 'items' in scene
 }
+function isBuildTemplate(scene: SceneTemplate): scene is Extract<SceneTemplate, { pieces: unknown[] }> {
+  return 'pieces' in scene
+}
 function buildScenes(idea: Idea, seed: string) {
   const pack = packs.find((p) => p.id === idea.themeId)
   const plan = pack?.plans.find((p) => p.id === idea.goal)
@@ -34,7 +38,7 @@ function buildScenes(idea: Idea, seed: string) {
   const selected = exact && plan ? plan : freePlan(idea)
   const source = selected.scenes
   const side = seed.charCodeAt(0) % 2
-  const hasSearch = isSearchTemplate(source[0])
+  const hasInteractive = isSearchTemplate(source[0]) || isBuildTemplate(source[0])
   const scenes = source.map((template, index) => {
     if (isSearchTemplate(template)) {
       const search: SearchScene = {
@@ -45,6 +49,17 @@ function buildScenes(idea: Idea, seed: string) {
         skip: template.skip,
       }
       return search
+    }
+    if (isBuildTemplate(template)) {
+      const build: BuildScene = {
+        text: index === 0 ? `${idea.heroName} начинает путь. ${template.text}` : template.text,
+        hint: template.hint,
+        pieces: template.pieces,
+        places: template.places,
+        complete: template.complete,
+        skip: template.skip,
+      }
+      return build
     }
     const { text, hint, yes, no, good, bad } = template
     const choices: Scene['choices'] = [
@@ -60,7 +75,7 @@ function buildScenes(idea: Idea, seed: string) {
   })
   return GameSchema.parse({
     idea,
-    schemaVersion: hasSearch ? 2 : 1,
+    schemaVersion: hasInteractive ? 2 : 1,
     art: pack?.art ?? 'book',
     title: selected.title,
     scenes,

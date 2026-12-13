@@ -53,10 +53,22 @@ export type Story = {
   scenes: [Scene, Scene, Scene]
   endings: { win: string, retry: string }
 }
-/** Формат v2: поисковая сцена только первой, затем две сцены выбора. */
+/** Сборочная сцена (формат v2): ребёнок собирает мостик из деталей. */
+export type AssemblyPieceId = 'plank' | 'log' | 'peg'
+export type AssemblyPiece = { id: AssemblyPieceId, label: string }
+export type AssemblyPlace = { label: string, accepts: AssemblyPieceId, x: number, y: number }
+export type BuildScene = {
+  text: string
+  hint: string
+  pieces: AssemblyPiece[]
+  places: AssemblyPlace[]
+  complete: string
+  skip: string
+}
+/** Формат v2: интерактивная сцена (поиск или сборка) только первой, затем две сцены выбора. */
 export type StoryV2 = {
   title: string
-  scenes: [SearchScene, Scene, Scene]
+  scenes: [SearchScene | BuildScene, Scene, Scene]
   endings: { win: string, retry: string }
 }
 export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art }
@@ -104,10 +116,13 @@ export type GameStep =
   | { phase: 'feedback', index: 0 | 1 | 2, stars: number, picked: 0 | 1 }
   | { phase: 'search', index: 0 | 1 | 2, stars: number, found: number[] }
   | { phase: 'searchSkip', index: 0 | 1 | 2, stars: number }
+  | { phase: 'build', index: 0 | 1 | 2, stars: number, filled: number[] }
+  | { phase: 'buildSkip', index: 0 | 1 | 2, stars: number }
   | { phase: 'end', stars: number, result: 'win' | 'retry' }
 export type GameAction =
   | {type:'pick', choice:0|1}
   | {type:'find', item: number}
+  | {type:'place', piece: number, place: number}
   | {type:'skip'}
   | {type:'next'}
   | {type:'reset'}

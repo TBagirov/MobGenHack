@@ -131,3 +131,104 @@ describe('поисковая сцена (формат v2)', () => {
     expect(step(game, state, { type: 'reset' })).toEqual(initial(game))
   })
 })
+
+describe('сборочная сцена (формат v2)', () => {
+  const game = {
+    schemaVersion: 2,
+    idea: { themeId: 'forest', world: 'Лес', hero: 'fox', heroName: 'Лисёнок', goal: 'build', mission: 'Построить мостик' },
+    art: 'forest',
+    title: 'Мост над ручьём',
+    scenes: [
+      {
+        text: 'У ручья лежат доски и бревно. Собери мостик: уложи каждую деталь на своё место.',
+        hint: 'Длинная доска ложится на пролёт.',
+        pieces: [
+          { id: 'plank', label: 'Длинная доска' },
+          { id: 'log', label: 'Бревно-опора' },
+        ],
+        places: [
+          { label: 'Пролёт над водой', accepts: 'plank', x: 50, y: 42 },
+          { label: 'Опора у берега', accepts: 'log', x: 20, y: 68 },
+        ],
+        complete: 'Мостик готов! Можно идти дальше.',
+        skip: 'Пока без мостика: зверята перейдут по камням.',
+      },
+      {
+        text: 'Сцена выбора вторая.',
+        hint: 'Подсказка вторая.',
+        choices: [
+          { label: 'Верный ответ', feedback: 'Правильно!', stars: 1 },
+          { label: 'Неверный ответ', feedback: 'Почти.', stars: 0 },
+        ],
+      },
+      {
+        text: 'Сцена выбора третья.',
+        hint: 'Подсказка третья.',
+        choices: [
+          { label: 'Верный ответ', feedback: 'Правильно!', stars: 1 },
+          { label: 'Неверный ответ', feedback: 'Почти.', stars: 0 },
+        ],
+      },
+    ],
+    endings: { win: 'Мост готов!', retry: 'Ещё немного!' },
+  } satisfies import('@iskra/contracts').GameV2
+
+  it('стартует в фазе сборки', () => {
+    expect(initial(game)).toEqual({ phase: 'build', index: 0, stars: 0, filled: [] })
+  })
+
+  it('верная укладка, неверная/повторная/вне диапазона не меняют состояние', () => {
+    let state: GameStep = initial(game)
+    expect(step(game, state, { type: 'place', piece: 0, place: 1 })).toBe(state) // неверная пара
+    expect(step(game, state, { type: 'place', piece: 5, place: 0 })).toBe(state) // граница
+    expect(step(game, state, { type: 'place', piece: 0, place: 5 })).toBe(state) // граница
+    state = step(game, state, { type: 'place', piece: 0, place: 0 })
+    expect(state).toEqual({ phase: 'build', index: 0, stars: 0, filled: [0] })
+    expect(step(game, state, { type: 'place', piece: 0, place: 0 })).toBe(state) // повтор места
+    state = step(game, state, { type: 'place', piece: 1, place: 1 })
+    expect(state).toEqual({ phase: 'build', index: 0, stars: 1, filled: [0, 1] }) // звезда один раз
+    expect(step(game, state, { type: 'place', piece: 0, place: 1 })).toBe(state) // двойная награда невозможна
+  })
+
+  it('next до завершения без изменений; после завершения ведёт дальше', () => {
+    const partial: GameStep = { phase: 'build', index: 0, stars: 0, filled: [0] }
+    expect(step(game, partial, { type: 'next' })).toBe(partial)
+    const done: GameStep = { phase: 'build', index: 0, stars: 1, filled: [0, 1] }
+    expect(step(game, done, { type: 'next' })).toEqual({ phase: 'choice', index: 1, stars: 1 })
+  })
+
+  it('пропуск даёт 0 звёзд, после пропуска place инертен', () => {
+    let state: GameStep = initial(game)
+    state = step(game, state, { type: 'skip' })
+    expect(state).toEqual({ phase: 'buildSkip', index: 0, stars: 0 })
+    expect(step(game, state, { type: 'place', piece: 0, place: 0 })).toBe(state)
+    expect(step(game, state, { type: 'skip' })).toBe(state)
+    expect(step(game, state, { type: 'next' })).toEqual({ phase: 'choice', index: 1, stars: 0 })
+  })
+
+  it('маршруты: полная сборка → 3 win / 1 retry, пропуск → 1 win / 3 retry', () => {
+    for (const skipped of [false, true]) {
+      let wins = 0
+      for (let path = 0; path < 4; path++) {
+        let s: GameStep = initial(game)
+        s = skipped
+          ? step(game, s, { type: 'skip' })
+          : step(game, step(game, s, { type: 'place', piece: 0, place: 0 }), { type: 'place', piece: 1, place: 1 })
+        s = step(game, s, { type: 'next' })
+        for (let i = 0; i < 2; i++) {
+          const choice = path & (1 << i) ? 1 : 0
+          s = step(game, s, { type: 'pick', choice: choice as 0 | 1 })
+          s = step(game, s, { type: 'next' })
+        }
+        expect(s.phase).toBe('end')
+        if (s.phase === 'end' && s.result === 'win') wins++
+      }
+      expect(wins).toBe(skipped ? 1 : 3)
+    }
+  })
+
+  it('reset из build и buildSkip возвращает initial(game)', () => {
+    expect(step(game, { phase: 'build', index: 0, stars: 1, filled: [0, 1] }, { type: 'reset' })).toEqual(initial(game))
+    expect(step(game, { phase: 'buildSkip', index: 0, stars: 0 }, { type: 'reset' })).toEqual(initial(game))
+  })
+})

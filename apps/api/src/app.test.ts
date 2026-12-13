@@ -393,3 +393,39 @@ it('не выводит текст запроса, речь и секреты в
   expect(output).not.toContain(sid)
   expect(output).not.toContain('Bearer')
 })
+
+it('v2-сборка: генерация, чтение, публикация и модерация новых полей', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'iskra-'))
+  temp.push(dir)
+  const path = join(dir, 'test.sqlite')
+  const { request, login } = start(path)
+  const sid = await login()
+  const bridgeIdea = createGenerator().parse('Лисёнок строит мостик в лесу').idea
+  const gen = await request('generations', sid, {
+    idea: bridgeIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+  })
+  expect(gen.statusCode, gen.body).toBe(200)
+  const draft = gen.json()
+  expect(draft.game.schemaVersion).toBe(2)
+  expect('pieces' in draft.game.scenes[0]).toBe(true)
+  const read = await request(`drafts/${draft.versionId}`, sid)
+  expect(read.statusCode).toBe(200)
+  const pub = await request('publications', sid, { versionId: draft.versionId })
+  expect(pub.statusCode, pub.body).toBe(200)
+  expect('pieces' in pub.json().game.scenes[0]).toBe(true)
+  // модерация контакта в новых полях
+  const db = new Database(path)
+  try {
+    const change = db.prepare('UPDATE versions SET body=? WHERE id=?')
+    const game = draft.game
+    game.scenes[0].pieces[0].label = 'https://example.invalid'
+    change.run(JSON.stringify(game), draft.versionId)
+    expect((await request('publications', sid, { versionId: draft.versionId })).json().code).toBe(
+      'CONTENT',
+    )
+  } finally {
+    db.close()
+  }
+})
