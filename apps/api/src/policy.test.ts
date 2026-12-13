@@ -12,6 +12,7 @@ it.each([
   'Волшебная почта',
   'Найди знак // на карте',
   '12 // 3 = 4',
+  'Сказка кончилась. Началась новая',
 ])('допускает фразу %s', (s) => expect(() => checkContent(s)).not.toThrow())
 it.each([
   'Друг ＠nickname',
@@ -33,6 +34,10 @@ it.each([
   '//example.edu/путь',
   '<!--Лис-->',
   'example.edu',
+  'example.xn--p1ai',
+  'пример.भारत',
+  'example。edu',
+  'example . edu',
 ])('отклоняет строку %s', (s) => expect(() => checkContent(s)).toThrow('CONTENT'))
 it('обнаруживает разнесённые по полям контакты', () => {
   expect(() => checkContent({ text: '123 45', nested: [{ answer: '67 89' }] })).toThrow('CONTENT')

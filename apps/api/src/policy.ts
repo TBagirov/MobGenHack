@@ -19,9 +19,12 @@ function collect(item: unknown): string[] {
   if (item && typeof item === 'object') return Object.values(item).flatMap(collect)
   return []
 }
-// Общий признак домена по исходному тексту: слово.буквы без пробела после точки.
-// Список выше ловит склеенные/замаскированные формы, а этот — любую зону (example.edu).
-const domain = /[\p{L}\d-]+\.[\p{L}]{2,24}(?![\p{L}\d-])/u
+// Общий признак домена по исходному тексту: слева есть буква, справа зона из букв/знаков
+// (любая зона, punycode и нелатинские письма включены). Три формы точки: обычная без пробела,
+// иероглифическая и обычная с пробелами вокруг. Обычное предложение «кончилась. Началась»
+// не ловится: после точки стоит пробел, а слева перед точкой пробела нет.
+const domain =
+  /[\p{L}\d-]*\p{L}[\p{L}\d-]*\.[\p{L}\p{M}\d-]{2,24}(?![\p{L}\p{M}\d-])|[\p{L}\d-]*\p{L}[\p{L}\d-]*\s*[。｡]\s*[\p{L}\p{M}\d-]{2,24}|[\p{L}\d-]*\p{L}[\p{L}\d-]*\s+\.\s+[\p{L}\p{M}\d-]{2,24}/u
 export function checkContent(value: unknown) {
   const raw = collect(value).join(' ').normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '')
   const text = raw.replace(/[。｡]/gu, '.').replace(/\s*\.\s*/gu, '.')
