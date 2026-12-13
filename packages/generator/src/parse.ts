@@ -12,6 +12,21 @@ const verbs =
 const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('')
+const placeNames = new Map([
+  ['городе', 'Город'],
+  ['долине', 'Долина'],
+  ['саду', 'Сад'],
+  ['мастерской', 'Мастерская'],
+  ['острове', 'Остров'],
+  ['замке', 'Замок'],
+  ['деревне', 'Деревня'],
+  ['стране', 'Страна'],
+])
+function customWorld(location: string) {
+  const [first, ...rest] = location.split(' ')
+  return [placeNames.get(fold(first)) ?? capitalize(first), ...rest].join(' ')
+}
+
 export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
   const text = raw
     .replace(/[,;:]+/gu, ' ')
@@ -26,8 +41,10 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     .find((index) => index !== -1)
   const actor = known === undefined ? undefined : heroes[known]
   const candidate = words.at(-1) ?? ''
+  const startsWithPlace = /^(в|на)\s/iu.test(before)
   const unknownActor =
     match &&
+    !(startsWithPlace && (words.length < 3 || /т[ьи]$/iu.test(match[1]))) &&
     /^[а-яё-]{2,24}$/iu.test(candidate) &&
     !['хочу', 'пусть', 'надо', 'можно'].includes(fold(candidate))
       ? capitalize(candidate)
@@ -38,20 +55,25 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     : /пом|спас|верн/.test(verb)
       ? 'rescue'
       : 'find'
-  const place = /(?:^|\s)(?:в|на)\s+([^,.!?]+)$/iu.exec(match?.[2] ?? '')
-  const head = before.replace(/(?:^|\s)[\p{L}-]+$/u, '').trim()
-  const location = place?.[1] ?? (/^(в|на)\s/iu.test(head) ? head.replace(/^(в|на)\s/iu, '') : '')
+  const head = actor || unknownActor ? before.replace(/\s+[\p{L}-]+$/u, '') : before
+  const leading = startsWithPlace ? head.replace(/^(в|на)\s/iu, '') : ''
+  const object = match?.[2] ?? ''
+  const suffix = /^(.+)\s+(?:в|на)\s+(.+)$/iu.exec(object)
+  const destination = suffix && /(?:вернуться|попасть|добраться|уйти|прийти)$/iu.test(suffix[1])
+  const place = suffix && !destination && (!leading || detect(suffix[2])) ? suffix : undefined
+  const location = place?.[2] ?? leading
   function detect(s: string) {
     const parts = fold(s).split(/[^\p{L}]+/u)
     return packs.find((p) =>
       p.aliases.some((alias) => parts.some((word) => word.startsWith(fold(alias)))),
     )
   }
-  const explicit = detect(location)
-  const pack = explicit ?? detect(before) ?? detect(text)
-  const target = match?.[2]
-    .replace(/\s+в\s+(?:лесу|космосе|океане|облаках|городе облаков|небесном городе)$/iu, '')
-    .trim()
+  const pack = location
+    ? location.includes(' ') && fold(location) !== 'небесном городе'
+      ? packs.find((p) => fold(p.title) === fold(customWorld(location)))
+      : detect(location)
+    : (detect(before) ?? detect(text))
+  const target = place?.[1] ?? object
   const prefix =
     goal === 'build'
       ? /соб/.test(verb)
@@ -72,7 +94,7 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
   const accusative = mission.replace(/([а-яё]{3,})а$/iu, '$1у').replace(/([а-яё]{3,})я$/iu, '$1ю')
   const canonical =
     exact ?? pack?.plans.find((p) => p.id === goal && fold(p.label) === fold(accusative))
-  const world = pack?.title ?? (location.length >= 2 ? capitalize(location) : 'Мир фантазии')
+  const world = pack?.title ?? (location.length >= 2 ? customWorld(location) : 'Мир фантазии')
   const idea: Idea = {
     themeId: pack?.id ?? 'custom',
     world: cut(world, 40),
