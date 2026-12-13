@@ -27,6 +27,15 @@ export function Player({
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
   const drag = useRef<{ piece: number; moved: boolean } | null>(null)
   const index = state.phase === 'end' ? -1 : state.index
+  const position = `${state.phase}:${index}`
+  const lastPosition = useRef(position)
+  if (lastPosition.current !== position) {
+    // смена сцены/фазы (в т.ч. «Сыграть ещё») не должна сохранять выбор детали и подсказку
+    lastPosition.current = position
+    if (sel.picked !== null || sel.notice) setSel({ index, picked: null, notice: '' })
+    if (ghost) setGhost(null)
+    drag.current = null
+  }
   const picked = sel.index === index ? sel.picked : null
   const notice = sel.index === index ? sel.notice : ''
   async function send() {
@@ -140,7 +149,10 @@ export function Player({
                           style={{ left: `${target.x}%`, top: `${target.y}%` }}
                           onClick={() => picked !== null && place(picked, index)}
                         >
-                          <span className="sr">{target.label}</span>
+                          <span className="sr">
+                            {target.label}
+                            {filled ? ', собрано' : ''}
+                          </span>
                           {filled ? <Check /> : <span aria-hidden="true">?</span>}
                         </button>
                       )
@@ -159,7 +171,7 @@ export function Player({
                           data-piece-id={piece.id}
                           data-picked={picked === index || undefined}
                           aria-pressed={picked === index}
-                          aria-label={piece.label}
+                          aria-label={used ? `${piece.label}, использована` : piece.label}
                           onPointerDown={(event) => {
                             if (used) return
                             event.currentTarget.setPointerCapture?.(event.pointerId)
@@ -169,6 +181,10 @@ export function Player({
                             if (!drag.current || drag.current.piece !== index) return
                             drag.current.moved = true
                             setGhost({ x: event.clientX, y: event.clientY })
+                          }}
+                          onPointerCancel={() => {
+                            drag.current = null
+                            setGhost(null)
                           }}
                           onPointerUp={(event) => {
                             const current = drag.current
@@ -254,7 +270,10 @@ export function Player({
                           style={{ left: `${item.x}%`, top: `${item.y}%` }}
                           onClick={() => dispatch({ type: 'find', item: i })}
                         >
-                          <span className="sr">{item.label}</span>
+                          <span className="sr">
+                            {item.label}
+                            {found ? ', найдено' : ''}
+                          </span>
                           {found ? <Check /> : <SearchItemArt id={item.id} />}
                         </button>
                       )

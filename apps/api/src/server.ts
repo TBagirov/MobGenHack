@@ -20,6 +20,7 @@ const app = buildApp({
   origin: dev ? 'http://localhost:5173' : (process.env.APP_ORIGIN ?? `http://localhost:${port}`),
   staticDir: dev ? undefined : resolve(root, 'apps/web/dist'),
   timeout: Number(process.env.GEN_TIMEOUT_MS ?? 12000),
+  limitScale: Number(process.env.LIMIT_SCALE ?? 1),
 })
 await app.listen({ port, host: '127.0.0.1' })
 console.log(`Искра · http://localhost:${port}`)

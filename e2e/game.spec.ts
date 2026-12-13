@@ -203,6 +203,11 @@ test('передача: автор создаёт игру с поиском, п
   await press(page, 'Изменить')
   await press(page, 'Сова')
   await press(page, 'Создать новую версию')
+  // предметы, которые увидит автор, пока игра ещё на первой сцене
+  await expect(page.locator('.search-item')).toHaveCount(3)
+  const authorNames = await page
+    .locator('.search-item .sr')
+    .evaluateAll((els) => els.map((e) => e.textContent?.trim()))
   await play(page)
   await press(page, 'Опубликовать')
   const response = page.waitForResponse((r) => r.url().endsWith('/publications'))
@@ -223,6 +228,11 @@ test('передача: автор создаёт игру с поиском, п
   await b.reload()
   await expect(b.getByText(/Шаг 1 из 3/)).toBeVisible()
   await expect(b.getByText('Найдено 0 из 3')).toBeVisible() // нулевой прогресс
+  // те же предметы, что у автора (доступные имена целей)
+  const names = await b
+    .locator('.search-item .sr')
+    .evaluateAll((els) => els.map((e) => e.textContent?.trim()))
+  expect(names).toEqual(authorNames)
   await play(b)
   await expect(b.getByText('Изменить')).toHaveCount(0)
 })
@@ -239,7 +249,7 @@ test('сборка мостика: клик, drag мышью, клавиатур
   // 320 px: места и детали ≥48 px, без перекрытий, без горизонтальной прокрутки
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   const boxes = []
-  for (const el of await page.locator('.build-place').all()) {
+  for (const el of [...(await page.locator('.build-place').all()), ...(await page.locator('.build-piece').all())]) {
     const box = await el.boundingBox()
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(48)
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(48)
@@ -273,10 +283,18 @@ test('сборка мостика: клик, drag мышью, клавиатур
   await page.mouse.up()
   await expect(page.getByText('Собрано 1 из 3')).toBeVisible()
 
-  // клавиатура: Tab/Enter на деталь → Tab/Enter на место
-  await page.locator('.build-piece[data-piece-id="log"]').focus()
+  // клавиатура настоящим Tab/Enter: до детали log, затем до места, которое её принимает
+  const reached = async (selector: string, limit = 40) => {
+    for (let i = 0; i < limit; i++) {
+      const hit = await page.evaluate((sel) => document.activeElement?.matches(sel) ?? false, selector)
+      if (hit) return true
+      await page.keyboard.press('Tab')
+    }
+    return false
+  }
+  expect(await reached('.build-piece[data-piece-id="log"]')).toBe(true)
   await page.keyboard.press('Enter')
-  await page.locator('.build-place[data-accepts="log"]').focus()
+  expect(await reached('.build-place[data-accepts="log"]')).toBe(true)
   await page.keyboard.press('Enter')
   await expect(page.getByText('Собрано 2 из 3')).toBeVisible()
 
@@ -286,6 +304,15 @@ test('сборка мостика: клик, drag мышью, клавиатур
   await expect(page.getByText('Мостик готов! Можно идти дальше.')).toBeVisible()
   await press(page, 'Дальше')
   await expect(page.getByText('Шаг 2 из 3', { exact: false })).toBeVisible()
+})
+
+test('старая игра с выбором (v1) проходит отдельно', async ({ page }) => {
+  await page.goto('/')
+  await press(page, 'Войти')
+  await press(page, 'Найти волшебный орех')
+  await press(page, 'Создать игру')
+  await expect(page.getByText('Найдено', { exact: false })).toHaveCount(0)
+  await play(page)
 })
 
 test('сборка мостика: пропуск без звезды', async ({ page }) => {
@@ -302,11 +329,16 @@ test('сборка мостика: пропуск без звезды', async ({
 })
 
 async function collectSceneTexts(p: Page) {
-  const texts: string[] = []
+  const scenes: { text: string; answers: string }[] = []
+  let mission = ''
   for (let i = 1; i <= 3; i++) {
     await expect(p.getByText(`Шаг ${i} из 3`, { exact: false })).toBeVisible()
-    texts.push((await p.locator('section.page > p').first().textContent()) ?? '')
-    if (i === 1) texts.push((await p.locator('section.page small').first().textContent()) ?? '')
+    const text = (await p.locator('section.page > p').first().textContent()) ?? ''
+    const answers = await p
+      .locator('.choice')
+      .evaluateAll((els) => els.map((e) => e.textContent?.trim()).sort().join('|'))
+    scenes.push({ text, answers })
+    if (i === 1) mission = (await p.locator('section.page small').first().textContent()) ?? ''
     if ((await p.locator('.search-scene').count()) > 0) {
       for (const target of await p.locator('.search-item').all()) await target.click()
     } else if ((await p.locator('.build-scene').count()) > 0) {
@@ -322,7 +354,8 @@ async function collectSceneTexts(p: Page) {
     }
     await press(p, i < 3 ? 'Дальше' : 'Узнать итог')
   }
-  return texts
+  const ending = (await p.locator('section.page > p').first().textContent()) ?? ''
+  return { scenes, mission, ending }
 }
 
 test('T08 через Studio: смена только мира удерживает миссию и меняет сцены', async ({ page }) => {
@@ -348,10 +381,14 @@ test('T08 через Studio: смена только мира удерживае
   await page.getByLabel('Цель', { exact: true }).fill('Найти жемчужину')
   await press(page, 'Создать новую версию')
   const forest = await collectSceneTexts(page)
-  expect(forest[1]).toContain('Найти жемчужину') // миссия удержана
-  const oceanScenes = ocean.filter((_, i) => i !== 1)
-  const forestScenes = forest.filter((_, i) => i !== 1)
-  expect(oceanScenes.filter((text, i) => text !== forestScenes[i]).length).toBeGreaterThanOrEqual(2)
+  expect(forest.mission).toContain('Найти жемчужину') // миссия удержана
+  // сравниваются только сцены, не финал; меняться должны И текст, И ответы
+  expect(
+    ocean.scenes.filter(
+      (scene, i) =>
+        scene.text !== forest.scenes[i].text && scene.answers !== forest.scenes[i].answers,
+    ).length,
+  ).toBeGreaterThanOrEqual(2)
 })
 
 test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
@@ -364,9 +401,11 @@ test('T08 через Studio: собственный мир и предмет в�
   await page.getByLabel('Мир', { exact: true }).fill('Мастерская облаков')
   await page.getByLabel('Цель', { exact: true }).fill('Найти звёздный ключ')
   await press(page, 'Создать игру')
-  const texts = await collectSceneTexts(page)
-  expect(texts.join(' ')).toContain('Мастерская облаков')
-  expect(texts.join(' ')).toContain('ключ')
+  const result = await collectSceneTexts(page)
+  const sceneText = result.scenes.map((scene) => scene.text).join(' ')
+  expect(sceneText).toContain('Мастерская облаков')
+  expect(sceneText).toContain('ключ')
+  expect(result.ending.length).toBeGreaterThan(10) // итог отрисован (win-итог с идеей проверен юнит-тестом)
 })
 
 test('T19: пятая тема из JSON появляется без правок UI и публикуется', async ({ page }) => {
@@ -374,6 +413,8 @@ test('T19: пятая тема из JSON появляется без право�
   await press(page, 'Войти')
   await press(page, 'Мастерская')
   await expect(page.getByRole('button', { name: 'Найти потерянную шестерёнку' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Починить заевшую дверцу' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Собрать скворечник' })).toBeVisible()
   await press(page, 'Создать игру')
   await expect(page.getByText('Шестерёнка под верстаком')).toBeVisible()
   await play(page)

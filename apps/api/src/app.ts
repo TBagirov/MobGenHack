@@ -24,6 +24,7 @@ type Options = {
   timeout?: number
   recognize?: Recognize
   voiceTimeout?: number
+  limitScale?: number
 }
 const id = z.uuidv4()
 const params = z.object({ id })
@@ -45,7 +46,9 @@ export function buildApp(options: Options) {
     ],
     voiceEnabled: Boolean(options.recognize),
   })
-  const limit = createLimiter(now)
+  const limiter = createLimiter(now)
+  const scale = options.limitScale ?? 1
+  const limit = (key: string, max: number) => limiter(key, Math.ceil(max * scale))
   const busy = new Set<string>()
   const session = (req: FastifyRequest) => db.session(digest(req.cookies.sid ?? ''), now())
   function auth(req: FastifyRequest) {
