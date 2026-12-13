@@ -26,6 +26,8 @@ function terrain(world: string, goal: Idea['goal']): Task {
 }
 export function freePlan({ world, mission, goal }: Idea) {
   const gate = terrain(world, goal)
+  // мир должен влиять минимум на две сцены (T08), а не только на среднюю «дверь»
+  const open = (t: Task): Task => ({ ...t, text: `Мир «${world}». ${t.text}`.slice(0, 160) })
   const label = mission.slice(0, 38)
   if (goal === 'build') {
     const music = /нот|музык|песн|мелод/iu.test(mission)
@@ -65,7 +67,7 @@ export function freePlan({ world, mission, goal }: Idea) {
         )
     return {
       title: label,
-      scenes: [first, gate, last],
+      scenes: [open(first), gate, last],
       win: `${mission} готово в мире «${world}»! Можно позвать друзей.`.slice(0, 130),
     }
   }
@@ -73,14 +75,14 @@ export function freePlan({ world, mission, goal }: Idea) {
     return {
       title: label,
       scenes: [
-        task(
+        open(task(
           'Слева за холмом мигает огонёк. Это сигнал о помощи! Справа тихо.',
           'Следуй за огоньком.',
           'Идти налево',
           'Идти направо',
           'Сигнал стал ярче.',
           'Сигнал пропал. Повернём налево.',
-        ),
+        )),
         gate,
         task(
           'До дома ведут два пути. На коротком тропинку затопило, на длинном сухо.',
@@ -100,7 +102,7 @@ export function freePlan({ world, mission, goal }: Idea) {
   return {
     title: label,
     scenes: [
-      sound
+      open(sound
         ? task(
             'За башней слышен звон, а за холмом шумит ветер. Где искать источник мелодии?',
             'Прислушайся к звону.',
@@ -116,7 +118,7 @@ export function freePlan({ world, mission, goal }: Idea) {
             first === 'А' ? 'Буква Б' : 'Буква А',
             'След найден!',
             `Нужная буква — ${first}.`,
-          ),
+          )),
       gate,
       task(
         `Тайник откроется, если сосчитать знаки в слове «${word}». Сколько их?`,

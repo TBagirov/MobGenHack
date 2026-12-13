@@ -15,6 +15,7 @@ export default defineConfig({
       PORT: '4297',
       APP_ORIGIN: baseURL,
       DB_PATH: 'data/e2e-' + randomUUID() + '.sqlite',
+      LIMIT_SCALE: '20',
     },
     reuseExistingServer: false,
   },

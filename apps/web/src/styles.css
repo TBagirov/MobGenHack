@@ -553,17 +553,6 @@ article h2 {
   font-size: 1.1rem;
   color: var(--muted);
 }
-.build-place:focus-visible,
-.build-piece:focus-visible {
-  outline: 3px solid #9a4105;
-  outline-offset: 2px;
-}
-.build-place[data-filled] {
-  border-style: solid;
-  border-color: var(--primary);
-  background: var(--leaf);
-  color: var(--primary);
-}
 .build-tray {
   display: flex;
   flex-wrap: wrap;
@@ -585,9 +574,20 @@ article h2 {
   border-color: var(--primary);
   box-shadow: 0 0 0 3px #15604f33;
 }
+.build-place[data-filled] {
+  border-style: solid;
+  border-color: var(--primary);
+  background: var(--leaf);
+  color: var(--primary);
+}
 .build-art {
   width: 34px;
   height: 34px;
+}
+.build-place:focus-visible,
+.build-piece:focus-visible {
+  outline: 3px solid #9a4105;
+  outline-offset: 2px;
 }
 .build-ghost {
   position: fixed;

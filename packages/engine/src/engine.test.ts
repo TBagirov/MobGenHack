@@ -110,9 +110,9 @@ describe('поисковая сцена (формат v2)', () => {
     state = step(game, state, { type: 'find', item: 2 })
     state = step(game, state, { type: 'next' })
     expect(state).toEqual({ phase: 'choice', index: 1, stars: 1 })
-    // все 8 маршрутов после полного поиска (+1 звезда): win при ≥1 верном выборе из 2 → 6 win / 2 retry
+    // 4 маршрута после полного поиска (+1 звезда): win при ≥1 верном выборе из 2 → 3 win / 1 retry
     let wins = 0
-    for (let path = 0; path < 8; path++) {
+    for (let path = 0; path < 4; path++) {
       let s: GameStep = { phase: 'search', index: 0, stars: 1, found: [0, 1, 2] }
       s = step(game, s, { type: 'next' })
       for (let i = 0; i < 2; i++) {
@@ -123,7 +123,21 @@ describe('поисковая сцена (формат v2)', () => {
       expect(s.phase).toBe('end')
       if (s.phase === 'end' && s.result === 'win') wins++
     }
-    expect(wins).toBe(6)
+    expect(wins).toBe(3)
+    // пропуск поиска (0 звёзд): win только при обоих верных выборах → 1 win / 3 retry
+    wins = 0
+    for (let path = 0; path < 4; path++) {
+      let s: GameStep = step(game, initial(game), { type: 'skip' })
+      s = step(game, s, { type: 'next' })
+      for (let i = 0; i < 2; i++) {
+        const choice = path & (1 << i) ? 1 : 0
+        s = step(game, s, { type: 'pick', choice: choice as 0 | 1 })
+        s = step(game, s, { type: 'next' })
+      }
+      expect(s.phase).toBe('end')
+      if (s.phase === 'end' && s.result === 'win') wins++
+    }
+    expect(wins).toBe(1)
   })
 
   it('reset возвращает initial(game)', () => {
@@ -231,4 +245,19 @@ describe('сборочная сцена (формат v2)', () => {
     expect(step(game, { phase: 'build', index: 0, stars: 1, filled: [0, 1] }, { type: 'reset' })).toEqual(initial(game))
     expect(step(game, { phase: 'buildSkip', index: 0, stars: 0 }, { type: 'reset' })).toEqual(initial(game))
   })
+})
+
+it('пропуск после завершения интерактива не меняет состояние', () => {
+  const searchGame = {
+    schemaVersion: 2,
+    scenes: [{ items: [{}, {}, {}] }, {}, {}],
+  } as unknown as Parameters<typeof step>[0]
+  const searchDone: GameStep = { phase: 'search', index: 0, stars: 1, found: [0, 1, 2] }
+  expect(step(searchGame, searchDone, { type: 'skip' })).toBe(searchDone)
+  const buildGame = {
+    schemaVersion: 2,
+    scenes: [{ places: [{}, {}] }, {}, {}],
+  } as unknown as Parameters<typeof step>[0]
+  const buildDone: GameStep = { phase: 'build', index: 0, stars: 1, filled: [0, 1] }
+  expect(step(buildGame, buildDone, { type: 'skip' })).toBe(buildDone)
 })

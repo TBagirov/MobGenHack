@@ -101,9 +101,12 @@ test('обновление заменяет список, а не дописыв
 test('21 карточка с одинаковым временем: две страницы без дублей', async ({ page }) => {
   const all = Array.from({ length: 21 }, (_, i) => card(i))
   const first = all.slice(0, 20)
-  const second = [all[20], first[0]] // вторая страница с дублем
+  // дубль по publicationId, но с ДРУГИМ заголовком: дедуп по id отличает от дедупа по title
+  const second = [all[20], { ...first[0], title: 'Тот же id, другой заголовок' }]
+  const cursors: (string | null)[] = []
   await mockFeed(page, (route) => {
     const url = new URL(route.request().url())
+    cursors.push(url.searchParams.get('cursor'))
     return url.searchParams.has('cursor')
       ? route.fulfill({ json: { items: second, nextCursor: null } })
       : route.fulfill({ json: { items: first, nextCursor: 'cursor-2' } })
@@ -112,8 +115,8 @@ test('21 карточка с одинаковым временем: две ст�
   await expect(page.locator('.shelf article')).toHaveCount(20)
   await page.getByRole('button', { name: 'Показать ещё' }).click()
   await expect(page.locator('.shelf article')).toHaveCount(21)
-  const ids = await page.locator('.shelf article h2').allTextContents()
-  expect(new Set(ids).size).toBe(21)
+  expect(cursors.at(-1)).toBe('cursor-2') // запрошен именно серверный курсор
+  await expect(page.getByText('Тот же id, другой заголовок')).toHaveCount(0)
 })
 
 test('устаревший ответ отброшен: побеждает последний запрос', async ({ page }) => {
