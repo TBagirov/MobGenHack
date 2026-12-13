@@ -25,7 +25,10 @@ export function step(game: Game, state: GameStep, action: GameAction): GameStep 
       const stars = found.length === scene.items.length ? state.stars + 1 : state.stars
       return { phase: 'search', index: state.index, stars, found }
     }
-    if (action.type === 'skip') return { phase: 'searchSkip', index: state.index, stars: state.stars }
+    if (action.type === 'skip')
+      return state.found.length === scene.items.length
+        ? state
+        : { phase: 'searchSkip', index: state.index, stars: state.stars }
     if (action.type === 'next' && state.found.length === scene.items.length)
       return advance(game, state)
     return state
@@ -44,7 +47,10 @@ export function step(game: Game, state: GameStep, action: GameAction): GameStep 
       const stars = filled.length === scene.places.length ? state.stars + 1 : state.stars
       return { phase: 'build', index: state.index, stars, filled }
     }
-    if (action.type === 'skip') return { phase: 'buildSkip', index: state.index, stars: state.stars }
+    if (action.type === 'skip')
+      return state.filled.length === scene.places.length
+        ? state
+        : { phase: 'buildSkip', index: state.index, stars: state.stars }
     if (action.type === 'next' && state.filled.length === scene.places.length)
       return advance(game, state)
     return state

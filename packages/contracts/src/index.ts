@@ -19,6 +19,12 @@ export const IdeaSchema = z.strictObject({
   goal,
   mission: text(3, 80),
 })
+// Координаты целей: внутри безопасных границ и разнесены так, чтобы кнопки 48 px не перекрывались на 320 px
+const point = z.number().finite().min(10).max(90)
+const spread = (points: { x: number; y: number }[]) =>
+  points.every((a, i) =>
+    points.every((b, j) => i === j || Math.abs(a.x - b.x) >= 20 || Math.abs(a.y - b.y) >= 20),
+  )
 const choice = z.strictObject({
   label: text(2, 44),
   feedback: text(3, 100),
@@ -44,8 +50,8 @@ export const StorySchema = z.strictObject({
 const searchItem = z.strictObject({
   id: z.enum(['feather']),
   label: text(2, 44),
-  x: z.number().finite().min(0).max(100),
-  y: z.number().finite().min(0).max(100),
+  x: point,
+  y: point,
 })
 const searchScene = z
   .strictObject({
@@ -55,18 +61,15 @@ const searchScene = z
     complete: text(3, 100),
     skip: text(3, 100),
   })
-  .refine((s) => {
-    const points = s.items.map((item) => `${item.x},${item.y}`)
-    return new Set(points).size === points.length
-  })
+  .refine((s) => spread(s.items))
 /** Сборочная сцена (v2): детали и места из разрешённых локальных изображений, уникальные id/координаты. */
 const assemblyId = z.enum(['plank', 'log', 'peg'])
 const assemblyPiece = z.strictObject({ id: assemblyId, label: text(2, 44) })
 const assemblyPlace = z.strictObject({
   label: text(2, 44),
   accepts: assemblyId,
-  x: z.number().finite().min(0).max(100),
-  y: z.number().finite().min(0).max(100),
+  x: point,
+  y: point,
 })
 const buildScene = z
   .strictObject({
@@ -80,9 +83,9 @@ const buildScene = z
   .refine(
     (s) =>
       new Set(s.pieces.map((piece) => piece.id)).size === s.pieces.length &&
-      new Set(s.places.map((place) => `${place.x},${place.y}`)).size === s.places.length &&
       new Set(s.places.map((place) => place.accepts)).size === s.places.length &&
-      s.places.every((place) => s.pieces.some((piece) => piece.id === place.accepts)),
+      s.places.every((place) => s.pieces.some((piece) => piece.id === place.accepts)) &&
+      spread(s.places),
   )
 /** Формат v2: интерактивная сцена (поиск или сборка) только первой, затем две сцены выбора. */
 const storyV2 = z.strictObject({
@@ -176,16 +179,13 @@ const searchTemplate = z.strictObject({
       z.strictObject({
         id: z.enum(['feather']),
         label: text(2, 44),
-        x: z.number().finite().min(0).max(100),
-        y: z.number().finite().min(0).max(100),
+        x: point,
+        y: point,
       }),
     )
     .min(2)
     .max(5)
-    .refine((items) => {
-      const points = items.map((item) => `${item.x},${item.y}`)
-      return new Set(points).size === points.length
-    }),
+    .refine((items) => spread(items)),
   complete: text(3, 100),
   skip: text(3, 100),
 })
@@ -200,12 +200,13 @@ const buildTemplate = z
         z.strictObject({
           label: text(2, 44),
           accepts: assemblyId,
-          x: z.number().finite().min(0).max(100),
-          y: z.number().finite().min(0).max(100),
+          x: point,
+          y: point,
         }),
       )
       .min(2)
-      .max(5),
+      .max(5)
+      .refine((places) => spread(places)),
     complete: text(3, 100),
     skip: text(3, 100),
   })

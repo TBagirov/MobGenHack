@@ -11,7 +11,7 @@ export class Failure extends Error {
 }
 
 const contact =
-  /https?:|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<\/?[a-z][^>]*>/iu
+  /(?:https?|ftp):|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<!--|\/\/(?:\[[0-9a-f:]+\]|\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9-]*[a-z][a-z0-9-]+|[a-z][a-z0-9-]*\.[a-z0-9.-]*|[\p{L}][\p{L}\d-]+\/)|<\/?[a-z][^>]*>/iu
 const unsuitable = /порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
 
 function collect(item: unknown): string[] {
@@ -19,16 +19,22 @@ function collect(item: unknown): string[] {
   if (item && typeof item === 'object') return Object.values(item).flatMap(collect)
   return []
 }
+// Общий признак домена по исходному тексту: слева есть буква, справа зона из букв/знаков
+// (любая зона, punycode и нелатинские письма включены). Три формы точки: обычная без пробела,
+// иероглифическая и обычная с пробелами вокруг. Обычное предложение «кончилась. Началась»
+// не ловится: после точки стоит пробел, а слева перед точкой пробела нет.
+const domain =
+  /[\p{L}\d-]*\p{L}[\p{L}\d-]*\.[\p{L}\p{M}\d-]{2,24}(?![\p{L}\p{M}\d-])|[\p{L}\d-]*\p{L}[\p{L}\d-]*\s*[。｡]\s*[\p{L}\p{M}\d-]{2,24}|[\p{L}\d-]*\p{L}[\p{L}\d-]*\s+\.\s+[\p{L}\p{M}\d-]{2,24}/u
 export function checkContent(value: unknown) {
-  const text = collect(value)
-    .join(' ')
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/\p{Cf}/gu, '')
-    .replace(/[。｡]/gu, '.')
-    .replace(/\s*\.\s*/gu, '.')
+  const raw = collect(value).join(' ').normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '')
+  const text = raw.replace(/[。｡]/gu, '.').replace(/\s*\.\s*/gu, '.')
   const compact = text.replace(/\s+/gu, '')
-  if (contact.test(text) || contact.test(compact) || unsuitable.test(compact))
+  if (
+    contact.test(text) ||
+    contact.test(compact) ||
+    domain.test(raw) ||
+    unsuitable.test(compact)
+  )
     throw new Failure(422, 'CONTENT')
 }
 
