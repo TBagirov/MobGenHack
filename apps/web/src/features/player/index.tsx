@@ -1,12 +1,18 @@
 import { useState, useReducer, useRef } from 'react'
 import { Star, Lightbulb, ArrowRight, Check } from 'lucide-react'
-import type { PlayerProps, GameStep, GameAction } from '@iskra/contracts'
+import type { BookGame, PlayerProps, GameStep, GameAction } from '@iskra/contracts'
+import { WorldPlayer } from '../../world'
 import { initial, step } from '@iskra/engine'
 import { message } from '../../api/client'
 import { Illustration, SearchItemArt, SearchSceneBackdrop, AssemblyPieceArt, BridgeBackdrop } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
 
-export function Player({
+export function Player(props: PlayerProps) {
+  const { game } = props
+  return game.schemaVersion === 3 ? <WorldPlayer {...props} game={game} /> : <BookPlayer {...props} game={game} />
+}
+
+function BookPlayer({
   game,
   revision,
   onEdit,
@@ -14,7 +20,7 @@ export function Player({
   onPublish,
   onRemix,
   nickname,
-}: PlayerProps) {
+}: PlayerProps & { game: BookGame }) {
   const [state, dispatch] = useReducer((s: GameStep, a: GameAction) => step(game, s, a), initial(game))
   const [publish, setPublish] = useState<'ready' | 'confirm' | 'pending' | 'done'>('ready')
   const [error, setError] = useState('')

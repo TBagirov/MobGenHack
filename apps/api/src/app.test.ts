@@ -103,12 +103,42 @@ it('таймаут и неверный ответ не создают части
   expect((await request('generations', author, input())).statusCode).toBe(504)
   gen.build = async (...args) => {
     const value = await build(...args)
+    if (value.game.schemaVersion === 3) throw Error('Ожидалась Книга')
     value.game.scenes[1].choices[1].feedback = 'https://example.invalid'
     return value
   }
   expect((await request('generations', author, input())).statusCode).toBe(502)
   gen.build = build
   expect((await request('generations', author, input())).statusCode).toBe(200)
+})
+
+it('проверяет формат и достижимость победы до сохранения, включая повтор запроса', async () => {
+  const gen = createGenerator()
+  const { login, request } = start(':memory:', gen)
+  const author = await login()
+  const data = {
+    ...input(), format: 'world',
+    idea: { ...idea, themeId: 'forest', world: 'Лес', goal: 'find', mission: 'Найти искры' },
+  }
+  const build = gen.build
+  gen.build = (idea, mode, seed, signal) => build(idea, mode, seed, signal)
+  expect((await request('generations', author, data)).json().code).toBe('GEN_INVALID')
+  gen.build = async (...args) => {
+    const result = await build(...args)
+    if (result.game.schemaVersion !== 3) throw Error('Ожидался мир')
+    const { hero, npcs } = result.game
+    // Все соседи старта проходимы по тайлам, но перекрыты персонажами.
+    for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+      npcs.push({ ...npcs[0], id: `guard-${npcs.length}`, x: hero.x + dx, y: hero.y + dy })
+    }
+    return result
+  }
+  expect((await request('generations', author, data)).json().code).toBe('GEN_INVALID')
+  gen.build = build
+  const saved = await request('generations', author, data)
+  expect(saved.statusCode, saved.body).toBe(200)
+  expect(saved.json().game.schemaVersion).toBe(3)
+  expect((await request('generations', author, { ...data, format: 'book' })).statusCode).toBe(409)
 })
 
 function testDatabase() {

@@ -1,18 +1,28 @@
-import type { Game, GameAction, GameStep } from '@iskra/contracts'
+import type { BookGame, Game, GameAction, GameStep, GameV3 } from '@iskra/contracts'
+import { initialWorld, stepWorld, type WorldAction, type WorldState } from './world'
+export { targets, route, type WorldState, type WorldAction } from './world'
 
-function firstKind(game: Game): 'search' | 'build' | 'choice' {
+function firstKind(game: BookGame): 'search' | 'build' | 'choice' {
   const scene = game.scenes[0]
   if ('items' in scene) return 'search'
   if ('pieces' in scene) return 'build'
   return 'choice'
 }
-export function initial(game: Game): GameStep {
+export function initial(game: GameV3): WorldState
+export function initial(game: BookGame): GameStep
+export function initial(game: Game): GameStep | WorldState
+export function initial(game: Game): GameStep | WorldState {
+  if (game.schemaVersion === 3) return initialWorld(game)
   const kind = firstKind(game)
   if (kind === 'search') return { phase: 'search', index: 0, stars: 0, found: [] }
   if (kind === 'build') return { phase: 'build', index: 0, stars: 0, filled: [] }
   return { phase: 'choice', index: 0, stars: 0 }
 }
-export function step(game: Game, state: GameStep, action: GameAction): GameStep {
+export function step(game: GameV3, state: WorldState, action: WorldAction): WorldState
+export function step(game: BookGame, state: GameStep, action: GameAction): GameStep
+export function step(game: Game, state: GameStep | WorldState, action: GameAction | WorldAction) {
+  if ('hero' in state) return game.schemaVersion === 3 ? stepWorld(game, state, action) : state
+  if (game.schemaVersion === 3) return state
   if (action.type === 'reset') return initial(game)
   if (state.phase === 'search') {
     const scene = game.scenes[state.index]
@@ -73,7 +83,7 @@ export function step(game: Game, state: GameStep, action: GameAction): GameStep 
   if (state.phase === 'feedback' && action.type === 'next') return advance(game, state)
   return state
 }
-function advance(game: Game, state: { index: number; stars: number }): GameStep {
+function advance(game: BookGame, state: { index: number; stars: number }): GameStep {
   const { index, stars } = state
   if (index === 2) return { phase: 'end', stars, result: stars >= 2 ? 'win' : 'retry' }
   const next = index === 0 ? 1 : 2

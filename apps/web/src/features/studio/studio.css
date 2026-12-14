@@ -1,0 +1,8 @@
+.studio-mode-switch {
+  margin-block: 0 12px;
+  justify-self: start;
+}
+
+.studio-world-mode .worlds {
+  grid-template-columns: minmax(0, 1fr);
+}

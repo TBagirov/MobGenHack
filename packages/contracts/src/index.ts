@@ -1,24 +1,12 @@
 import { z } from 'zod'
+import { IdeaSchema, art, text, hero, goal, theme } from './idea'
+import { GameV3Schema } from './world'
+export * from './world'
+export { IdeaSchema } from './idea'
 export type * from '../../../spec/v1'
+export type * from '../../../spec/v3'
 
 const id = z.uuidv4()
-const text = (min: number, max: number) =>
-  z
-    .string()
-    .trim()
-    .refine((s) => [...s].length >= min && [...s].length <= max)
-const hero = z.enum(['fox', 'robot', 'cat', 'owl'])
-const art = z.enum(['forest', 'space', 'ocean', 'sky', 'book'])
-const goal = z.enum(['find', 'rescue', 'build'])
-const theme = z.string().regex(/^[a-z0-9-]{1,32}$/)
-export const IdeaSchema = z.strictObject({
-  themeId: theme,
-  world: text(2, 40),
-  hero,
-  heroName: text(2, 24),
-  goal,
-  mission: text(3, 80),
-})
 // Координаты целей: внутри безопасных границ и разнесены так, чтобы кнопки 48 px не перекрывались на 320 px
 const point = z.number().finite().min(10).max(90)
 const spread = (points: { x: number; y: number }[]) =>
@@ -103,12 +91,14 @@ export const GameV1Schema = StorySchema.extend({
   art,
 })
 export const GameV2Schema = storyV2.extend({ schemaVersion: z.literal(2), idea: IdeaSchema, art })
-export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema])
+export const BookSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema])
+export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema, GameV3Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
   baseVersionId: id.optional(),
   requestId: id,
   mode: z.enum(['auto', 'rules']),
+  format: z.enum(['world', 'book']).optional(),
 })
 export const DraftSchema = z.strictObject({
   gameId: id,

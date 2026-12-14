@@ -1,0 +1,131 @@
+import { type Direction, type GameAction, type GameV3, isWalkable, type Point } from '@iskra/contracts'
+
+export type WorldState = {
+  readonly hero: Point & { facing: Direction }
+  readonly phase: 'play' | 'dialogue' | 'end'
+  readonly questIndex: number
+  readonly progress: number
+  readonly stars: number
+  readonly inventory: readonly string[]
+  readonly flags: Readonly<Record<string, boolean>>
+  readonly result?: 'win'
+}
+
+export type WorldAction =
+  | { type: 'move'; dir: Direction }
+  | { type: 'interact' }
+  | { type: 'choose'; i: number }
+  | { type: 'close' }
+  | { type: 'reset' }
+
+export function initialWorld(game: GameV3): WorldState {
+  return {
+    hero: { ...game.hero, facing: 'down' },
+    phase: 'play',
+    questIndex: 0,
+    progress: 0,
+    stars: 0,
+    inventory: [],
+    flags: {},
+  }
+}
+
+const directions = ['up', 'right', 'down', 'left'] as const
+const delta = { up: [0, -1], right: [1, 0], down: [0, 1], left: [-1, 0] }
+const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+
+function nextCell(game: GameV3, state: WorldState, from: Point, dir: Direction) {
+  const [dx, dy] = delta[dir]
+  const x = from.x + dx
+  const y = from.y + dy
+  const { width, height, tiles } = game.map
+  if (x < 0 || y < 0 || x >= width || y >= height || !isWalkable(tiles[y * width + x])) return
+  if (game.npcs.some((npc) => npc.x === x && npc.y === y)) return
+  if (game.objects.some((o) => o.kind === 'gate' && o.x === x && o.y === y && !state.flags[o.id]))
+    return
+  return { x, y, facing: dir }
+}
+
+export function targets(game: GameV3, state: WorldState) {
+  const q = game.quests[state.questIndex]
+  if (state.phase === 'end') return []
+  if (q.type === 'talk') return game.npcs.filter((npc) => npc.id === q.npcId)
+  const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
+  return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
+}
+
+function inRange(from: Point, target: Point & { kind?: string }) {
+  const d = distance(from, target)
+  return d === 1 || (d === 0 && (target.kind === 'item' || target.kind === 'resource' || target.kind === 'sign'))
+}
+
+// И подсказка, и проверка генератора ищут путь до места действия, не до клетки NPC.
+export function route(game: GameV3, state: WorldState): Direction[] | undefined {
+  const goals = targets(game, state)
+  if (!goals.length) return
+  const queue: Point[] = [state.hero]
+  const links = new Map<Point, { from: Point; dir: Direction }>()
+  const key = (p: Point) => p.y * game.map.width + p.x
+  const seen = new Set([key(state.hero)])
+  for (const point of queue) {
+    if (goals.some((goal) => inRange(point, goal))) {
+      const path: Direction[] = []
+      for (let link = links.get(point); link; link = links.get(link.from)) path.push(link.dir)
+      return path.reverse()
+    }
+    for (const dir of directions) {
+      const next = nextCell(game, state, point, dir)
+      if (!next || seen.has(key(next))) continue
+      seen.add(key(next))
+      links.set(next, { from: point, dir })
+      queue.push(next)
+    }
+  }
+}
+
+function finish(game: GameV3, state: WorldState): WorldState {
+  const stars = state.stars + game.quests[state.questIndex].star
+  if (state.questIndex + 1 === game.quests.length)
+    return { ...state, stars, phase: 'end', result: 'win' }
+  return { ...state, stars, phase: 'play', progress: 0, questIndex: state.questIndex + 1 }
+}
+
+export function stepWorld(game: GameV3, state: WorldState, action: WorldAction | GameAction): WorldState {
+  if (action.type === 'reset') return initialWorld(game)
+  if (state.phase === 'end') return state
+  const q = game.quests[state.questIndex]
+  const progress = state.progress + 1
+  if (state.phase === 'dialogue') {
+    if (action.type === 'close') return { ...state, phase: 'play', progress: 0 }
+    if (action.type !== 'choose' || action.i !== 0 || q.type !== 'talk') return state
+    const npc = game.npcs.find((n) => n.id === q.npcId)
+    if (!npc) return state
+    return progress === npc.lines.length ? finish(game, state) : { ...state, progress }
+  }
+  if (action.type === 'move') {
+    const hero = nextCell(game, state, state.hero, action.dir)
+    return hero ? { ...state, hero } : state
+  }
+  if (action.type !== 'interact') return state
+  const target = targets(game, state).find((t) => inRange(state.hero, t))
+  if (!target) return state
+  if (q.type === 'talk') return { ...state, phase: 'dialogue' }
+  const flags = { ...state.flags, [target.id]: true }
+  if (q.type === 'collect') {
+    const next = { ...state, flags, progress, inventory: [...state.inventory, target.id] }
+    return progress === q.objectIds.length ? finish(game, next) : next
+  }
+  if (q.type === 'build') {
+    const inventory = [...state.inventory]
+    for (const { objectId, count } of q.needs) {
+      for (let i = 0; i < count; i++) {
+        const index = inventory.indexOf(objectId)
+        if (index < 0) return state
+        inventory.splice(index, 1)
+      }
+    }
+    if (progress < q.placeIds.length) return { ...state, flags, progress }
+    return finish(game, { ...state, flags, progress, inventory })
+  }
+  return state
+}

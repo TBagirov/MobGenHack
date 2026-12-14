@@ -1,0 +1,94 @@
+.forest-game {
+  width: min(100%, 980px);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  height: min(850px, 94dvh);
+  min-height: 340px;
+  gap: 10px;
+}
+.forest-hud, .forest-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.forest-hud h1 { margin: 0; font-size: clamp(1.2rem,4vw,1.7rem); }
+.forest-hud small { color: var(--muted); font-weight: 800; }
+.forest-hud strong { white-space: nowrap; padding: 6px 12px; border-radius: 20px; background: var(--star); }
+.forest-map {
+  position: relative;
+  flex: 1;
+  min-height: 220px;
+  overflow: hidden;
+  border: 3px solid #264a36;
+  border-radius: 22px;
+  background: #6f9d55;
+  isolation: isolate;
+}
+.forest-map canvas { position: absolute; width: 100%; height: 100%; image-rendering: pixelated; }
+.forest-guide {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  max-height: 42%;
+  overflow: auto;
+  text-align: center;
+  padding: 6px 14px;
+  background: #16392fed;
+  color: white;
+  font-weight: 800;
+  border-radius: 14px;
+}
+.forest-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 8px;
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+}
+.forest-pad button, .forest-action {
+  background: #fffef9eb;
+  border: 2px solid #224936;
+  box-shadow: 0 3px #224936;
+  font-size: 1.4rem;
+  touch-action: none;
+  user-select: none;
+  padding: 2px;
+}
+.forest-action {
+  position: absolute;
+  bottom: 12px;
+  right: 10px;
+  background: #ffdf97;
+  min-height: 62px;
+  width: min(120px, 34%);
+  font-size: 1rem;
+}
+.forest-action.near { background: #ffd04f; outline: 3px solid white; }
+.forest-tools { flex-wrap: wrap; }
+.forest-tools button { flex: 1; padding-inline: 5px; }
+.forest-pad button:first-child { grid-column: 2; }
+.forest-pad button:nth-child(2) { grid-column: 1; }
+.forest-panel {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(400px, 94%);
+  max-height: 94%;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 26px);
+  background: var(--paper);
+  border-radius: 20px;
+  box-shadow: 0 0 0 120vmax #12352466;
+}
+@media (max-width: 440px) {
+  .forest-tools button { font-size: .9rem; }
+  .forest-hud small { font-size: .8rem; }
+  .forest-game { gap: 6px; }
+}
