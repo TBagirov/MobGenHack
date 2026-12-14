@@ -1,23 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
-import type { WorldQuest } from '@iskra/contracts'
+import { Fish, Shell, Star, Waves } from 'lucide-react'
+import type { Art, WorldQuest } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
 import { Button } from '../ui'
 
-const lights = [
+const fireflies = [
   { shape: '●', name: 'Круг', color: 'amber' },
   { shape: '▲', name: 'Треугольник', color: 'mint' },
   { shape: '◆', name: 'Ромб', color: 'sky' },
   { shape: '✦', name: 'Звезда', color: 'rose' },
 ]
 
+const seaSigns = [
+  { shape: <Shell />, name: 'Ракушка', color: 'rose' },
+  { shape: <Waves />, name: 'Волна', color: 'sky' },
+  { shape: <Fish />, name: 'Рыбка', color: 'mint' },
+  { shape: <Star />, name: 'Звезда', color: 'amber' },
+]
+
 type Props = {
+  art: Art
   quest: Extract<WorldQuest, { type: 'pattern' }>
   attempt: NonNullable<WorldState['challenge']>
   onInput: (input: number) => void
   onClose: () => void
 }
 
-export function PatternChallenge({ quest, attempt, onInput, onClose }: Props) {
+export function PatternChallenge({ art, quest, attempt, onInput, onClose }: Props) {
+  const ocean = art === 'ocean'
+  const lights = ocean ? seaSigns : fireflies
   const [preview, setPreview] = useState(true)
   const heading = useRef<HTMLHeadingElement>(null)
   const firstLight = useRef<HTMLButtonElement>(null)
@@ -45,7 +56,7 @@ export function PatternChallenge({ quest, attempt, onInput, onClose }: Props) {
       <h2 id="pattern-title" tabIndex={-1} ref={heading}>Повтори узор</h2>
       {preview ? (
         <>
-          <p>Запомни светлячков слева направо.</p>
+          <p>{ocean ? 'Запомни морские знаки слева направо.' : 'Запомни светлячков слева направо.'}</p>
           <ol className="pattern-sequence" aria-label="Узор">
             {sequence.map((symbol, index) => {
               const light = lights[symbol]
@@ -85,7 +96,7 @@ export function PatternChallenge({ quest, attempt, onInput, onClose }: Props) {
           <Button onClick={() => setPreview(true)}>Показать узор</Button>
         </>
       )}
-      <Button className="plain" onClick={onClose}>Вернуться в лес</Button>
+      <Button className="plain" onClick={onClose}>{ocean ? 'Вернуться на остров' : 'Вернуться в лес'}</Button>
     </section>
   )
 }
