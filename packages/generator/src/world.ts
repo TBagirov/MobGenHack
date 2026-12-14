@@ -8,10 +8,17 @@ export function canWin(game: GameV3) {
   let budget = game.objects.length + game.quests.length
   for (const q of game.quests) {
     if (q.type === 'talk') budget += game.npcs.find((n) => n.id === q.npcId)?.lines.length ?? 0
+    if (q.type === 'pattern') budget += q.sequence.length
   }
   while (budget-- > 0 && state.phase !== 'end') {
     if (state.phase === 'dialogue') {
       state = step(game, state, { type: 'choose', i: 0 })
+      continue
+    }
+    if (state.phase === 'challenge') {
+      const q = game.quests[state.questIndex]
+      if (q.type !== 'pattern' || !state.challenge) return false
+      state = step(game, state, { type: 'challenge', input: q.sequence[state.challenge.position] })
       continue
     }
     const path = route(game, state)
@@ -55,12 +62,12 @@ function forest(seed: string) {
       else tiles.push(random(9) ? 'g' : 'f')
     }
   }
-  return { map: { width, height, tiles: tiles.join('') }, point }
+  return { map: { width, height, tiles: tiles.join('') }, point, random }
 }
 
 export function buildWorld(idea: Idea, seed: string): GameV3 {
   if (idea.themeId !== 'forest' || idea.goal === 'rescue') throw Error('GEN_INVALID')
-  const { map, point } = forest(seed)
+  const { map, point, random } = forest(seed)
   const find = idea.goal === 'find'
   const start = point(0, 0)
   const positions = find
@@ -83,6 +90,14 @@ export function buildWorld(idea: Idea, seed: string): GameV3 {
     star: 1, text: find ? 'Верни свет фонарю' : 'Построй лесной маяк',
     hint: 'Встань рядом с основанием и нажми «Действие».',
   }
+  const firstLight = random(4)
+  const pattern: WorldQuest = {
+    type: 'pattern',
+    sequence: [firstLight, (firstLight + 1 + random(3)) % 4, random(4), random(4)],
+    star: 1,
+    text: 'Повтори узор светлячков',
+    hint: 'Нажми «Действие», посмотри на узор и повтори его по порядку.',
+  }
   const game = GameV3Schema.parse({
     schemaVersion: 3, idea, art: 'forest', map, start, hero: start,
     title: find ? 'Лес потерянных искр' : 'Маяк на опушке',
@@ -96,7 +111,7 @@ export function buildWorld(idea: Idea, seed: string): GameV3 {
       ],
     }],
     objects: [...objects, { ...point(7, 0), id: 'beacon', kind: 'target', label: find ? 'Фонарь' : 'Маяк' }],
-    quests: find ? [talk, collect, build] : [collect, talk, build],
+    quests: find ? [talk, collect, build] : [collect, pattern, build],
   })
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
