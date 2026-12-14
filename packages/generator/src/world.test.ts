@@ -33,13 +33,29 @@ it('20 разных Лесов: смена цели сохраняет карт�
 })
 
 const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }
-it('20 Океанов: три связанных острова, глубокая вода и проходимая доставка', () => {
+const pearlIdea: Idea = { ...oceanIdea, goal: 'find', mission: 'Найти жемчужину' }
+it('20 Океанов: обе цели проходимы, меняются маршрут и задания, острова сохраняются', () => {
   const maps = new Set<string>()
+  const patterns = new Set<string>()
   for (let i = 0; i < 20; i++) {
     const seed = `seed-${i}`
     const game = GameV3Schema.parse(buildWorld(oceanIdea, seed))
     expect(buildWorld(oceanIdea, seed)).toEqual(game)
     const { map, start } = game
+    const pearl = GameV3Schema.parse(buildWorld(pearlIdea, seed))
+    expect(buildWorld(pearlIdea, seed)).toEqual(pearl)
+    expect(pearl.map).toEqual(map)
+    expect(pearl.start).toEqual(start)
+    expect(pearl.hero).toEqual(game.hero)
+    expect(pearl.npcs[0]).toMatchObject({ id: 'whale', x: game.npcs[0].x, y: game.npcs[0].y })
+    expect(pearl.npcs[0].lines).not.toEqual(game.npcs[0].lines)
+    expect(pearl.objects[0]).toMatchObject({ id: 'pearl', label: 'Жемчужина' })
+    expect(pearl.quests.map(q => q.type)).toEqual(['talk', 'pattern', 'collect'])
+    expect(route(pearl, initial(pearl))).not.toEqual(route(game, initial(game)))
+    const pattern = pearl.quests[1]
+    if (pattern.type !== 'pattern') throw Error('Нет морского узора')
+    patterns.add(pattern.sequence.join())
+    expect(canWin(pearl)).toBe(true)
     expect(map).toMatchObject({ width: 48, height: 48 })
     for (let y = 0; y < map.height; y++) {
       expect(map.tiles[y * map.width]).toBe('w')
@@ -58,11 +74,40 @@ it('20 Океанов: три связанных острова, глубока�
     expect(fromStart.has(`${whale.x},${whale.y}`)).toBe(false)
     expect(reachable(isolated, shell).has(`${whale.x},${whale.y}`)).toBe(false)
     expect(canWin({ ...game, map: isolated })).toBe(false)
+    expect(canWin({ ...pearl, map: isolated })).toBe(false)
     expect(canWin(game)).toBe(true)
     maps.add(map.tiles)
   }
   expect(maps.size).toBe(20)
-  expect(() => buildWorld({ ...oceanIdea, goal: 'find' }, 'test')).toThrow('GEN_INVALID')
+  expect(patterns.size).toBeGreaterThan(1)
+  expect(() => buildWorld({ ...oceanIdea, goal: 'build' }, 'test')).toThrow('GEN_INVALID')
+})
+
+it('жемчужина недоступна до диалога и узора, после сброса её нужно найти заново', () => {
+  const game = buildWorld(pearlIdea, 'pearl')
+  const [pearl] = game.objects
+  const first = initial(game)
+  const early = { ...first, hero: { ...first.hero, x: pearl.x, y: pearl.y } }
+  expect(step(game, early, { type: 'interact' })).toBe(early)
+  let state = first
+  function approach() {
+    const path = route(game, state)
+    if (!path?.length) throw Error('Нужен маршрут')
+    for (const dir of path) state = step(game, state, { type: 'move', dir })
+  }
+  approach()
+  state = step(game, state, { type: 'interact' })
+  for (const _ of game.npcs[0].lines) state = step(game, state, { type: 'choose', i: 0 })
+  const pattern = game.quests[1]
+  if (pattern.type !== 'pattern') throw Error('Нет узора')
+  state = step(game, state, { type: 'interact' })
+  for (const input of pattern.sequence) state = step(game, state, { type: 'challenge', input })
+  expect(state).toMatchObject({ questIndex: 2, stars: 2, inventory: [] })
+  expect(step(game, state, { type: 'interact' })).toBe(state)
+  approach()
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({ result: 'win', stars: 3, inventory: ['pearl'] })
+  expect(step(game, state, { type: 'reset' })).toEqual(first)
 })
 
 it.each([rescueIdea, oceanIdea])('$world: доставка требует нужный предмет и соседнюю клетку, начисляет одну звезду', (request) => {

@@ -68,13 +68,13 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
       p.aliases.some((alias) => parts.some((word) => word.startsWith(fold(alias)))),
     )
   }
+  const oceanMission = (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))) ||
+    (goal === 'find' && /^жемчужин[ау]$/u.test(fold(object)))
   const pack = location
     ? location.includes(' ') && fold(location) !== 'небесном городе'
       ? packs.find((p) => fold(p.title) === fold(customWorld(location)))
       : detect(location)
-    : (detect(before) ?? detect(text) ??
-      (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))
-        ? packs.find((p) => p.id === 'ocean') : undefined))
+    : (detect(before) ?? detect(text) ?? (oceanMission ? packs.find((p) => p.id === 'ocean') : undefined))
   const target = place?.[1] ?? object
   const prefix =
     goal === 'build'
