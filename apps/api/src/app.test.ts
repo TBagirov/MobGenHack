@@ -165,6 +165,31 @@ function testDatabase() {
   temp.push(dir)
   return join(dir, 'test.sqlite')
 }
+it('после перезапуска новый профиль видит снимки Леса и Океана, но не черновики', async () => {
+  const path = testDatabase()
+  const { request, login, app } = start(path)
+  const author = await login()
+  const saved = []
+  for (const text of ['Лисёнок помогает совёнку вернуться в гнездо в лесу', 'Кот помогает китёнку в океане']) {
+    const idea = createGenerator().parse(text).idea
+    const draft = await request('generations', author, { ...input(), idea, format: 'world' })
+    expect(draft.statusCode).toBe(200)
+    const { versionId, game } = draft.json()
+    const publication = await request('publications', author, { versionId })
+    expect(publication.statusCode).toBe(200)
+    saved.push({ versionId, game, publicationId: publication.json().publicationId })
+  }
+  await app.close()
+  opened.pop()
+  const fresh = start(path)
+  const guest = await fresh.login()
+  for (const { versionId, game, publicationId } of saved) {
+    expect((await fresh.request(`drafts/${versionId}`, guest)).statusCode).toBe(404)
+    const result = await fresh.request(`publications/${publicationId}`, guest)
+    expect(result.json().game).toEqual(game)
+  }
+})
+
 it('перепроверяет изменённое содержимое и структуру перед публикацией', async () => {
   const path = testDatabase()
   const { login, request } = start(path)
