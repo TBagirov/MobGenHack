@@ -41,6 +41,11 @@ function seededRandom(seed: string) {
   }
 }
 
+function patternSequence(random: (n: number) => number) {
+  const first = random(4)
+  return [first, (first + 1 + random(3)) % 4, random(4), random(4)]
+}
+
 function forest(seed: string) {
   const random = seededRandom(seed)
   const width = 48
@@ -118,10 +123,9 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
     star: 1, text: find ? 'Верни свет фонарю' : 'Построй лесной маяк',
     hint: 'Встань рядом с основанием и нажми «Действие».',
   }
-  const firstLight = random(4)
   const pattern: WorldQuest = {
     type: 'pattern',
-    sequence: [firstLight, (firstLight + 1 + random(3)) % 4, random(4), random(4)],
+    sequence: patternSequence(random),
     star: 1,
     text: 'Повтори узор светлячков',
     hint: 'Нажми «Действие», посмотри на узор и повтори его по порядку.',
@@ -142,7 +146,7 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
   }
 }
 
-function oceanGame(idea: Idea, seed: string): GameV3 {
+function oceanLayout(seed: string) {
   const random = seededRandom(seed)
   const width = 48
   const height = 48
@@ -178,14 +182,38 @@ function oceanGame(idea: Idea, seed: string): GameV3 {
   set(across - 2, down + 1, 't')
   for (let y = -1; y <= 1; y++) set(across + 3, down + y, 'f')
 
-  const shell = { ...point(across, 0), id: 'shell', kind: 'item' as const, label: ocean.item }
-  const whale = { ...point(across + 3, down), id: 'whale', name: ocean.name,
-    lines: ocean.lines, facing: direction === 1 ? 'left' as const : 'right' as const }
   return {
-    schemaVersion: 3, idea, art: 'ocean', start, hero: start,
-    map: { width, height, tiles: tiles.join('') },
+    map: { width, height, tiles: tiles.join('') }, start,
+    crossroads: point(across, 0), reef: point(across, -2),
+    shallows: point(across + 3, down), facing: direction === 1 ? 'left' as const : 'right' as const,
+  }
+}
+
+function oceanGame(idea: Idea, seed: string): GameV3 {
+  const { map, start, crossroads, reef, shallows, facing } = oceanLayout(seed)
+  const world = {
+    schemaVersion: 3 as const, idea, art: 'ocean' as const, start, hero: start, map,
     intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
-    title: ocean.title, winText: ocean.winText, objects: [shell], npcs: [whale],
+  }
+  const whale = { ...shallows, id: 'whale', name: ocean.name, facing }
+  if (idea.goal === 'find') {
+    const find = ocean.find
+    const pearl = { ...reef, id: 'pearl', kind: 'item' as const, label: find.item }
+    const sequence = patternSequence(seededRandom(`waves-${seed}`))
+    return {
+      ...world, title: find.title, winText: find.winText,
+      objects: [pearl], npcs: [{ ...whale, lines: find.lines }],
+      quests: [
+        { type: 'talk', npcId: whale.id, star: 1, ...find.talk },
+        { type: 'pattern', sequence, star: 1, ...find.pattern },
+        { type: 'collect', objectIds: [pearl.id], star: 1, ...find.collect },
+      ],
+    }
+  }
+  const shell = { ...crossroads, id: 'shell', kind: 'item' as const, label: ocean.item }
+  return {
+    ...world,
+    title: ocean.title, winText: ocean.winText, objects: [shell], npcs: [{ ...whale, lines: ocean.lines }],
     quests: [
       { type: 'collect', objectIds: [shell.id], star: 1, ...ocean.collect },
       { type: 'deliver', objectId: shell.id, npcId: whale.id, star: 1, ...ocean.deliver },
