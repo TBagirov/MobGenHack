@@ -19,7 +19,9 @@ async function withModel(
   reply: () => Promise<string>,
   run: (origin: string, db: Database.Database) => Promise<void>,
 ) {
-  const model = Fastify()
+  // После отмены fetch клиент может открыть новое соединение без HTTP-запроса.
+  // При завершении теста освобождаем и его, чтобы не ждать сетевого таймаута.
+  const model = Fastify({ forceCloseConnections: true })
   model.post('/api/chat', async () => ({ message: { content: await reply() } }))
   const url = await model.listen({ host: '127.0.0.1', port: 0 })
   try {
