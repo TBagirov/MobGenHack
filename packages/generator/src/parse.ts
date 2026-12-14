@@ -8,7 +8,7 @@ export const heroes: { id: Hero; label: string }[] = [
 ]
 const forms = [/^(лис[аы]?|лисенок)$/u, /^робот$/u, /^(кот|кошка|котенок)$/u, /^(сова|совенок)$/u]
 const verbs =
-  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит)\s+(.+)/iu
+  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|собирает|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит)\s+(.+)/iu
 const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('')
@@ -69,7 +69,8 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     )
   }
   const oceanMission = (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))) ||
-    (goal === 'find' && /^жемчужин[ау]$/u.test(fold(object)))
+    (goal === 'find' && /^жемчужин[ау]$/u.test(fold(object))) ||
+    (goal === 'build' && fold(object) === 'плот')
   const pack = location
     ? location.includes(' ') && fold(location) !== 'небесном городе'
       ? packs.find((p) => fold(p.title) === fold(customWorld(location)))

@@ -53,6 +53,70 @@ const pearl = [
   'www...kkkk......',
   '.w..............',
 ]
+const raftParts = new Map([
+  ['raft-planks', [
+    '....ttttttttt...',
+    '...tTTTTTTTat..',
+    '..ttttttttttt...',
+    '.tTTaTTaTTTt....',
+    '.ttttttttttt....',
+    '...tTaTTTTTTat..',
+    '...ttttttttttt..',
+  ]],
+  ['raft-rope', [
+    '.....tttttt.....',
+    '...ttaaaaaatt...',
+    '..taattttttaat..',
+    '..tat......tat..',
+    '..tat..ttttaat..',
+    '...tattataatt...',
+    '....ttatattt....',
+    '......tt..taat..',
+    '...........ttt..',
+  ]],
+  ['raft-sail', [
+    '........kk......',
+    '.......kwwk.....',
+    '......kwwsk.....',
+    '.....kwwwsk.....',
+    '....kwwwwsk.....',
+    '...kwwwsssk.....',
+    '..ksssssssk.....',
+    '..kkkkkkkkk.....',
+    '.........tt.....',
+  ]],
+])
+const raftPlace = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '................',
+  '..t..........t..',
+  '..T..........T..',
+  '..t..........t..',
+  '..aw.ww.ww.wa...',
+  '..w..........w..',
+  '..w..........w..',
+  '..aw.ww.ww.wa...',
+]
+const raft = [
+  '........t.......',
+  '........tppp....',
+  '.......tppp.....',
+  '......kwtk......',
+  '.....kwwtsk.....',
+  '....kwwwtssk....',
+  '...kwwwwtsssk...',
+  '..kkkkkktkkkkk..',
+  '........t.......',
+  '.tttttttttttttt.',
+  '.tTaTaTaTaTaTat.',
+  '.tTTTTTTTTTTTTt.',
+  '..tttttttttttt..',
+  '...ww..ss..ww...',
+]
 const palm = [
   '...ggg...gggg...',
   '..gllGg.gllGGg..',
@@ -107,6 +171,21 @@ export function paintShell(ctx: CanvasRenderingContext2D, x: number, y: number) 
 
 export function paintPearl(ctx: CanvasRenderingContext2D, x: number, y: number) {
   sprite(ctx, pearl, Math.round(x * 16), Math.round(y * 16) + 1)
+}
+
+export function paintRaftObject(ctx: CanvasRenderingContext2D,
+  { id, x, y }: { id: string; x: number; y: number },
+  { active, built }: { active: boolean; built: boolean }) {
+  const pixels = id === 'raft' ? (built ? raft : raftPlace) : raftParts.get(id)
+  if (!pixels) return false
+  const px = Math.round(x * 16)
+  const py = Math.round(y * 16)
+  if (active) {
+    ctx.fillStyle = 'rgba(255, 221, 110, 0.26)'
+    ctx.fillRect(px + 1, py + 1, 14, 14)
+  }
+  sprite(ctx, pixels, px, py + (id === 'raft' ? 0 : 4))
+  return true
 }
 
 export function paintOceanTile(ctx: CanvasRenderingContext2D, map: WorldMap, x: number, y: number,
