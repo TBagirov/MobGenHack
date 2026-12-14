@@ -3,6 +3,6 @@
   justify-self: start;
 }
 
-.studio-world-mode .worlds {
+.studio-world-mode .worlds:has(> :only-child) {
   grid-template-columns: minmax(0, 1fr);
 }

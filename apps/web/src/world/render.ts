@@ -1,5 +1,6 @@
 import type { GameV3 } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
+import { paintOceanTile, paintShell, paintWhale } from './ocean'
 
 const TILE = 16
 const COLORS = {
@@ -118,13 +119,21 @@ function paintObject(ctx: CanvasRenderingContext2D, kind: string, x: number, y: 
   }
 }
 
-function paintCharacter(ctx: CanvasRenderingContext2D, hero: string, facing: string, x: number, y: number, frame: number, npc = false): void {
+function paintCharacter(ctx: CanvasRenderingContext2D, hero: string, facing: string, x: number, y: number, frame: number, npc = false, onSand = false): void {
   const px = x * TILE
   const py = y * TILE
   box(ctx, 'rgba(31, 55, 42, 0.25)', px + 3, py + 13, 10, 2)
   const bob = frame ? 1 : 0
   const body = npc ? '#b97955' : hero === 'fox' ? '#e9894e' : hero === 'owl' ? '#a97949' : hero === 'robot' ? '#8bb7ad' : '#d6a77a'
   const head = hero === 'fox' && !npc ? '#ed9853' : body
+  if (onSand) {
+    // Светлый мех кота и лисёнка на песке отделяем от тропы контуром.
+    box(ctx, COLORS.ink, px + 3, py + 2 - bob, 10, 13)
+    if (hero === 'cat' || hero === 'fox') {
+      box(ctx, COLORS.ink, px + 2, py - bob, 5, 6)
+      box(ctx, COLORS.ink, px + 9, py - bob, 5, 6)
+    }
+  }
   box(ctx, body, px + 4, py + 8 - bob, 8, 6)
   box(ctx, head, px + 4, py + 3 - bob, 8, 7)
   if (hero === 'fox' && !npc) {
@@ -174,6 +183,7 @@ function nearestEdge(ctx: CanvasRenderingContext2D, hero: Point, targets: readon
   const scale = Math.min((centerX - 10) / Math.abs(Math.cos(angle) || 0.001), (centerY - 10) / Math.abs(Math.sin(angle) || 0.001))
   const x = centerX + Math.cos(angle) * scale
   const y = centerY + Math.sin(angle) * scale
+  box(ctx, COLORS.ink, x - 3, y - 3, 7, 7)
   box(ctx, COLORS.cream, x - 2, y - 2, 5, 5)
   box(ctx, COLORS.gold, x - Math.cos(angle) * 3, y - Math.sin(angle) * 3, 3, 3)
 }
@@ -219,7 +229,8 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
     for (let col = 0; col <= Math.ceil(cols); col += 1) {
       const x = firstX + col
       const y = firstY + row
-      paintTile(context, tileAt(game, x, y), x - left, y - top, y * game.map.width + x, time)
+      if (game.art === 'ocean') paintOceanTile(context, game.map, x, y, left, top, time)
+      else paintTile(context, tileAt(game, x, y), x - left, y - top, y * game.map.width + x, time)
     }
   }
   for (const object of game.objects) {
@@ -231,14 +242,17 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
       continue
     }
     const active = targets.includes(object.id)
-    paintObject(context, object.kind, object.x - left, object.y - top, active, time)
+    if (game.art === 'ocean' && object.id === 'shell') paintShell(context, object.x - left, object.y - top)
+    else paintObject(context, object.kind, object.x - left, object.y - top, active, time)
   }
   for (const npc of game.npcs) {
     if (targets.includes(npc.id)) paintObject(context, 'sparkle', npc.x - left, npc.y - top - 1, true, time)
-    paintCharacter(context, 'owl', npc.facing, npc.x - left, npc.y - top, Math.floor(time / 300) % 2, true)
+    if (game.art === 'ocean' && npc.id === 'whale')
+      paintWhale(context, npc.x - left, npc.y - top, npc.facing === 'right', time)
+    else paintCharacter(context, 'owl', npc.facing, npc.x - left, npc.y - top, Math.floor(time / 300) % 2, true)
   }
   const walking = Math.hypot(hero.x - state.hero.x, hero.y - state.hero.y) > .08 ? 1 : 0
-  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top, walking)
+  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top, walking, false, game.art === 'ocean')
   if (targets.length) {
     const points = [...game.objects, ...game.npcs].filter((object) => targets.includes(object.id) && state.flags[object.id] !== true)
     nearestEdge(context, hero, points, left, top, cols, rows)

@@ -1,7 +1,7 @@
 import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Feather, Sparkles, Trees, Orbit, Waves, Cloud, BookOpen } from 'lucide-react'
-import type { StudioProps, Idea, Theme, GenerationRequest } from '@iskra/contracts'
+import { supportsWorld, worldThemes, type StudioProps, type Idea, type Theme, type GenerationRequest } from '@iskra/contracts'
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
@@ -12,19 +12,11 @@ function pickTheme(theme: Theme): Pick<Idea, 'themeId' | 'goal' | 'world' | 'mis
   return { themeId: theme.id, world: theme.title, goal: first.id, mission: first.label }
 }
 const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: BookOpen }
-const forestGoals: Theme['goals'] = [
-  { id: 'find', label: 'Найти искры' },
-  { id: 'build', label: 'Зажечь маяк' },
-  { id: 'rescue', label: 'Помочь совёнку вернуться в гнездо' },
-]
 export function Studio({ catalog, api, base, initial, onReady, initialBook }: StudioProps & { initialBook?: boolean }) {
   const { heroes } = catalog
-  const forest = catalog.themes.find((item) => item.id === 'forest')
-  const [bookMode, setBookMode] = useState(!forest || (base ? base.game.schemaVersion !== 3 : Boolean(initialBook)))
-  const themes: Theme[] = bookMode || !forest ? catalog.themes : [{
-    ...forest,
-    goals: forestGoals,
-  }]
+  const worlds = worldThemes.filter((world) => catalog.themes.some((t) => t.id === world.id))
+  const [bookMode, setBookMode] = useState(!worlds.length || (base ? base.game.schemaVersion !== 3 : Boolean(initialBook)))
+  const themes = bookMode ? catalog.themes : worlds
   const [idea, setIdea] = useState<Idea>(
     base?.game.idea ??
       initial ?? { ...pickTheme(themes[0]), hero: heroes[0].id, heroName: heroes[0].label },
@@ -35,7 +27,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const [parsedText, setParsedText] = useState('')
   const [recording, setRecording] = useState(false)
   const dirty = text.trim() !== parsedText.trim() && Boolean(text.trim())
-  const needsBook = !bookMode && idea.themeId !== 'forest'
+  const needsBook = !bookMode && (!theme || !supportsWorld(idea))
   const [review, setReview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,7 +84,12 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const start = !dirty && (
     <div className="studio-actions stack">
       <ErrorNote error={error} />
-      {needsBook && <p>{base ? 'Выбери мир «Лес».' : 'Этот мир доступен в «Книге».'}</p>}
+      {needsBook && <p role="status">{theme
+        ? `В мире «${theme.title}» пока доступна цель «${theme.goals[0].label}».`
+        : base ? 'Выбери Лес или Океан.' : 'Этот мир доступен в «Книге».'}</p>}
+      {needsBook && theme && (
+        <Button onClick={() => update(pickTheme(theme))}>{theme.goals[0].label}</Button>
+      )}
       <Button className="primary create" disabled={needsBook} onClick={() => run('auto')}>
         <Sparkles />
         {busy
@@ -103,7 +100,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
               ? 'Создать новую версию'
               : 'Создать игру'}
       </Button>
-      {fallback && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
+      {fallback && !needsBook && <Button onClick={() => run('rules')}>Создать по шаблону</Button>}
     </div>
   )
   const progress = busy && (
@@ -135,7 +132,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
             {progress}
           </div>
         )}
-        {forest && !base && (
+        {worlds.length > 0 && !base && (
           <Button
             className="studio-mode-switch"
             disabled={busy || recording}
@@ -145,9 +142,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
               setFallback(false)
               pending.current = null
               if (!custom) {
-                const next = bookMode
-                  ? pickTheme({ ...forest, goals: forestGoals })
-                  : pickTheme(catalog.themes[0])
+                const next = pickTheme(bookMode ? worlds[0] : catalog.themes[0])
                 setIdea({ ...idea, ...next })
               }
             }}

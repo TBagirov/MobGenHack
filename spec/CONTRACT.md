@@ -92,7 +92,7 @@ flowchart LR
 | DELETE `/session` | — 204, отзыв токена |
 | POST `/ideas/parse` | ParseRequest | Interpretation. Исходная строка не сохраняется |
 | POST `/voice` | аудио audio/webm, audio/mp4, audio/ogg | `{text}` после проверки |
-| POST `/generations` | GenerationRequest | `format: world` — Лес v3 (`find`, `build`, `rescue`); `book` или отсутствие поля — v1/v2. При правке передай `baseVersionId`. |
+| POST `/generations` | GenerationRequest | `format: world` — Лес v3 (`find`, `build`, `rescue`) или Океан v3 (`rescue`). Неподдерживаемая пара возвращает 400 INVALID. `book` или отсутствие поля — v1/v2. При правке передай `baseVersionId`. |
 | GET `/drafts/:versionId` | UUID | Draft только автору; чужой и отсутствующий — одинаковый 404 |
 | POST `/publications` | `{versionId}` | Publication неизменяемого снимка. Повтор возвращает прежнюю |
 | GET `/feed?cursor=...` | cursor необязателен | Feed по 20 карточек; пустая — `{items:[],nextCursor:null}` |
