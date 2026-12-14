@@ -65,22 +65,45 @@ function forest(seed: string) {
   return { map: { width, height, tiles: tiles.join('') }, point, random }
 }
 
-export function buildWorld(idea: Idea, seed: string): GameV3 {
-  if (idea.themeId !== 'forest' || idea.goal === 'rescue') throw Error('GEN_INVALID')
-  const { map, point, random } = forest(seed)
-  const find = idea.goal === 'find'
+function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest>): GameV3 {
   const start = point(0, 0)
+  const world = {
+    schemaVersion: 3 as const, idea, art: 'forest' as const, map, start, hero: start,
+    intro: `${idea.heroName} выходит на поляну. Задача: ${idea.mission}`,
+  }
+  const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
+  const talk: WorldQuest = {
+    type: 'talk', npcId: owl.id, star: 1, text: 'Поговори с совой',
+    hint: 'Подойди к сове у тропинки и нажми «Действие».',
+  }
+  if (idea.goal === 'rescue') {
+    const lantern = { ...point(7, -7), id: 'lantern', kind: 'item' as const, label: 'Фонарик' }
+    return {
+      ...world,
+      title: 'Фонарик для совёнка',
+      winText: 'Фонарик осветил тропу. Совёнок вернулся в гнездо!',
+      npcs: [{ ...owl, lines: [
+        'Спасибо за фонарик! Теперь совёнок видит тропу.',
+        'Смотри, он уже у гнезда!',
+      ] }],
+      objects: [lantern],
+      quests: [
+        { type: 'collect', objectIds: [lantern.id], star: 1, text: 'Найди фонарик',
+          hint: 'Ищи фонарик на тропинке за ручьём.' },
+        { type: 'deliver', npcId: owl.id, objectId: lantern.id, star: 1, text: 'Отнеси фонарик сове',
+          hint: 'Подойди к сове с фонариком и нажми «Передать».' },
+        talk,
+      ],
+    }
+  }
+  const find = idea.goal === 'find'
   const positions = find
     ? [point(-7, 0), point(-7, -7), point(7, -7)]
     : [point(-7, 7), point(-7, -7), point(7, 7)]
-  const objects = positions.map((pos, i) => ({
+  const objects = positions.map<GameV3['objects'][number]>((pos, i) => ({
     ...pos, id: `part-${i}`, kind: find ? 'item' : 'resource', label: find ? 'Искра' : 'Ветка',
   }))
   const objectIds = objects.map((o) => o.id)
-  const talk: WorldQuest = {
-    type: 'talk', npcId: 'owl', star: 1, text: 'Поговори с совой',
-    hint: 'Подойди к сове у тропинки и нажми «Действие».',
-  }
   const collect: WorldQuest = {
     type: 'collect', objectIds, star: 1, text: find ? 'Собери три искры' : 'Собери три ветки',
     hint: 'Ищи сияние на тропинках. Перейди ручей по мосту.',
@@ -98,13 +121,12 @@ export function buildWorld(idea: Idea, seed: string): GameV3 {
     text: 'Повтори узор светлячков',
     hint: 'Нажми «Действие», посмотри на узор и повтори его по порядку.',
   }
-  const game = GameV3Schema.parse({
-    schemaVersion: 3, idea, art: 'forest', map, start, hero: start,
+  return {
+    ...world,
     title: find ? 'Лес потерянных искр' : 'Маяк на опушке',
-    intro: `${idea.heroName} выходит на поляну. Задача: ${idea.mission}`,
     winText: find ? 'Фонарь снова сияет! Теперь светлячки найдут путь домой.' : 'Маяк зажёгся! Сова видит дорогу через лес.',
     npcs: [{
-      ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up',
+      ...owl,
       lines: [
         `${idea.heroName}, как хорошо, что ты здесь!`,
         find ? 'Ветер раскидал искры. Собери их и зажги фонарь за ручьём!' : 'Из этих веток получится отличный маяк. Основание за ручьём!',
@@ -112,7 +134,12 @@ export function buildWorld(idea: Idea, seed: string): GameV3 {
     }],
     objects: [...objects, { ...point(7, 0), id: 'beacon', kind: 'target', label: find ? 'Фонарь' : 'Маяк' }],
     quests: find ? [talk, collect, build] : [collect, pattern, build],
-  })
+  }
+}
+
+export function buildWorld(idea: Idea, seed: string): GameV3 {
+  if (idea.themeId !== 'forest') throw Error('GEN_INVALID')
+  const game = GameV3Schema.parse(forestGame(idea, forest(seed)))
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
 }

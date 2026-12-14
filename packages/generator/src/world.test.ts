@@ -8,6 +8,7 @@ const idea: Idea = {
   themeId: 'forest', world: 'Лес', hero: 'fox', heroName: 'Лисёнок',
   goal: 'find', mission: 'Найти искры',
 }
+const rescueIdea: Idea = { ...idea, goal: 'rescue', mission: 'Помочь совёнку вернуться в гнездо' }
 
 it('20 разных Лесов: смена цели сохраняет карту и меняет порядок прохождения', () => {
   const maps = new Set<string>()
@@ -15,14 +16,46 @@ it('20 разных Лесов: смена цели сохраняет карт�
     const seed = `seed-${i}`
     const find = buildWorld(idea, seed)
     const build = buildWorld({ ...idea, goal: 'build', mission: 'Зажечь маяк' }, seed)
+    const rescue = buildWorld(rescueIdea, seed)
     expect(build.map).toEqual(find.map)
     expect(build.start).toEqual(find.start)
+    expect(rescue.map).toEqual(find.map)
+    expect(rescue.start).toEqual(find.start)
     expect(find.quests.map((q) => q.type)).toEqual(['talk', 'collect', 'build'])
     expect(build.quests.map((q) => q.type)).toEqual(['collect', 'pattern', 'build'])
     expect(canWin(build)).toBe(true)
+    expect(rescue.quests.map((q) => q.type)).toEqual(['collect', 'deliver', 'talk'])
+    expect(canWin(rescue)).toBe(true)
     maps.add(find.map.tiles)
   }
   expect(maps.size).toBe(20)
+})
+
+it('доставка требует нужный предмет и соседнюю клетку, начисляет одну звезду', () => {
+  const game = buildWorld(rescueIdea, 'delivery')
+  const [collect, delivery] = game.quests
+  if (collect.type !== 'collect' || delivery.type !== 'deliver') throw Error('Нет цепочки доставки')
+  let state = initial(game)
+  const walkToGoal = () => {
+    const path = route(game, state)
+    if (!path) throw Error('Цель недоступна')
+    for (const dir of path) state = step(game, state, { type: 'move', dir })
+  }
+  walkToGoal()
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({ questIndex: 1, stars: 1, inventory: [delivery.objectId] })
+  expect(step(game, state, { type: 'interact' })).toBe(state)
+  walkToGoal()
+  for (const inventory of [[], ['другой-предмет']]) {
+    const withoutLantern = { ...state, inventory }
+    expect(step(game, withoutLantern, { type: 'interact' })).toBe(withoutLantern)
+  }
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({ questIndex: 2, stars: 2, inventory: [], phase: 'play' })
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({ questIndex: 2, stars: 2, inventory: [], phase: 'dialogue' })
+  for (const _ of game.npcs[0].lines) state = step(game, state, { type: 'choose', i: 0 })
+  expect(state).toMatchObject({ stars: 3, result: 'win' })
 })
 
 it('узор блокирует перемещение, сбрасывает только позицию и даёт одну звезду', () => {

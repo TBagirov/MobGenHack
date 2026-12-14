@@ -160,3 +160,96 @@ test('Лес: две цели на одной карте и чистый ста�
   await expect(button(guest, 'Опубликовать')).toHaveCount(0)
   await guest.close()
 })
+
+test('Лес: доставка сове и победа второго игрока в том же мире', async ({ page, browser, baseURL }) => {
+  const mission = 'Помочь совёнку вернуться в гнездо'
+  await page.goto('/')
+  await button(page, 'Войти').click()
+  await expect(button(page, mission)).toBeVisible()
+  await button(page, 'Своя идея').click()
+  await page.getByLabel('Расскажи о приключении').fill('Лисёнок помогает совёнку вернуться в гнездо в лесу')
+  await button(page, 'Разобрать идею').click()
+  await expect(page.getByLabel('Цель', { exact: true })).toHaveValue(mission)
+  await button(page, 'Выбрать').click()
+  await expect(button(page, mission)).toHaveAttribute('aria-pressed', 'true')
+
+  const generated = page.waitForResponse((response) => response.url().endsWith('/generations'))
+  await button(page, 'Создать игру').click()
+  const response = await generated
+  expect(response.status()).toBe(200)
+  const game = GameV3Schema.parse((await response.json()).game)
+  expect(game.idea.goal).toBe('rescue')
+  expect(game.quests.map((quest) => quest.type)).toEqual(['collect', 'deliver', 'talk'])
+
+  async function rescue(player: Page, touch = false) {
+    const directions: Record<string, [string, string]> = {
+      '↑': ['ArrowUp', 'Вверх'], '→': ['ArrowRight', 'Вправо'],
+      '↓': ['ArrowDown', 'Вниз'], '←': ['ArrowLeft', 'Влево'],
+    }
+    const press = (name: string) => touch ? button(player, name).tap() : button(player, name).click()
+    const status = player.getByRole('status')
+    const stars = player.locator('.forest-hud strong')
+    async function approach() {
+      for (let i = 0; i < 80; i++) {
+        const guide = await status.innerText()
+        if (guide.includes('Цель рядом')) return
+        const [key, name] = directions[guide[0]]
+        if (touch) await press(name)
+        else await player.keyboard.press(key)
+      }
+      throw Error('Указатель не привёл к цели')
+    }
+
+    await expect(player.getByRole('heading', { name: 'Найди фонарик: 0 из 1' })).toBeVisible()
+    await expect(stars).toHaveText(/Звёзд:.*0/)
+    for (let i = 0; i < 6; i++) {
+      if (touch) await press('Вниз')
+      else await player.keyboard.press('ArrowDown')
+    }
+    await press('Действие')
+    await expect(player.getByRole('heading', { name: 'Найди фонарик: 0 из 1' })).toBeVisible()
+    await expect(button(player, 'Рюкзак · 0')).toBeVisible()
+    await expect(stars).toHaveText(/Звёзд:.*0/)
+
+    await approach()
+    await press('Действие')
+    await expect(player.getByRole('heading', { name: 'Отнеси фонарик сове' })).toBeVisible()
+    await expect(button(player, 'Рюкзак · 1')).toBeVisible()
+    await press('Действие')
+    await expect(stars).toHaveText(/Звёзд:.*1/)
+    await approach()
+    await expect(button(player, 'Передать')).toBeInViewport({ ratio: 1 })
+    await player.screenshot({ path: test.info().outputPath(touch ? 'rescue-touch.png' : 'rescue-desktop.png') })
+    if (touch) await press('Передать')
+    else await player.keyboard.press('e')
+    await expect(stars).toHaveText(/Звёзд:.*2/)
+    await expect(button(player, 'Рюкзак · 0')).toBeVisible()
+
+    await press('Действие')
+    await expect(player.getByText('Спасибо за фонарик! Теперь совёнок видит тропу.')).toBeVisible()
+    await press('Дальше')
+    await press('Дальше')
+    await expect(player.getByRole('heading', { name: 'Победа!' })).toBeVisible()
+    await expect(stars).toHaveText(/Звёзд:.*3/)
+  }
+
+  await rescue(page)
+  await button(page, 'Опубликовать').click()
+  const published = page.waitForResponse((result) => result.url().endsWith('/publications'))
+  await button(page, 'Подтвердить публикацию').click()
+  const { publicationId } = await (await published).json()
+  const guest = await browser.newPage({ baseURL, viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true })
+  try {
+    await guest.goto('/')
+    await button(guest, 'Другой ник').tap()
+    await button(guest, 'Войти').tap()
+    await guest.getByRole('link', { name: 'Лента' }).tap()
+    const snapshot = guest.waitForResponse((result) => result.url().endsWith(`/publications/${publicationId}`))
+    await guest.getByRole('article').filter({ hasText: game.title }).getByRole('button').tap()
+    expect((await (await snapshot).json()).game).toEqual(game)
+    await rescue(guest, true)
+    await expect(button(guest, 'Опубликовать')).toHaveCount(0)
+  } finally {
+    await guest.close()
+  }
+})

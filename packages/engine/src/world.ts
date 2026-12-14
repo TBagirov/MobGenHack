@@ -56,7 +56,8 @@ function nextCell(game: GameV3, state: WorldState, from: Point, dir: Direction) 
 export function targets(game: GameV3, state: WorldState) {
   const q = game.quests[state.questIndex]
   if (state.phase === 'end') return []
-  if (q.type === 'talk') return game.npcs.filter((npc) => npc.id === q.npcId)
+  if (q.type === 'talk' || q.type === 'deliver')
+    return game.npcs.filter((npc) => npc.id === q.npcId)
   const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
   return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
 }
@@ -132,6 +133,12 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
   if (q.type === 'talk') return { ...state, phase: 'dialogue' }
+  if (q.type === 'deliver') {
+    const index = state.inventory.indexOf(q.objectId)
+    if (index < 0) return state
+    const inventory = [...state.inventory.slice(0, index), ...state.inventory.slice(index + 1)]
+    return finish(game, { ...state, inventory })
+  }
   const flags = { ...state.flags, [target.id]: true }
   if (q.type === 'collect') {
     const next = { ...state, flags, progress, inventory: [...state.inventory, target.id] }
