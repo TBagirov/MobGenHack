@@ -40,6 +40,19 @@ it('отклоняет занятый старт, повтор ID и налож�
   expect(GameV3Schema.safeParse(game).success).toBe(false)
 })
 
+it('доставка требует сбор раньше и расходует предмет только один раз', () => {
+  const game = sample()
+  const deliver = {
+    type: 'deliver', objectId: game.objects[0].id, npcId: game.npcs[0].id,
+    text: 'Передай ветку сове', hint: 'Подойди к сове', star: 1,
+  } as const
+  const collect = game.quests[1]
+  expect(GameV3Schema.safeParse({ ...game, quests: [collect, deliver] }).success).toBe(true)
+  expect(GameV3Schema.safeParse({ ...game, quests: [deliver, collect] }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [collect, deliver, deliver] }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [collect, deliver, game.quests[2]] }).success).toBe(false)
+})
+
 it('обход не перепрыгивает на другую строку или по диагонали, мост проходим', () => {
   const map = { width: 3, height: 2, tiles: 'gbfgww' }
   expect(reachable(map, { x: 2, y: 0 }).size).toBe(4)
