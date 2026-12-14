@@ -4,6 +4,7 @@ import { GameSchema, type GameStep } from '@iskra/contracts'
 import { step, initial } from './index'
 describe.each(games)('$title', (raw) => {
   const game = GameSchema.parse(raw)
+  if (game.schemaVersion === 3) throw Error('games.json — только Книга')
   it('отклоняет одинаковые награды и посторонние ключи', () => {
     const copy = structuredClone(game)
     if (copy.schemaVersion !== 1) throw Error('games.json — формат v1')

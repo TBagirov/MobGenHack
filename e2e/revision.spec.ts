@@ -14,6 +14,7 @@ test('T04: повтор сбрасывает прогресс, смена гер
 
   await page.goto('/')
   await press('Войти')
+  await press('Старые игры')
   await press('Создать игру')
   await expectStart(1, 'Лисёнок')
   const original = page.url()

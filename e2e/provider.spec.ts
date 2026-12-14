@@ -49,6 +49,7 @@ async function withModel(
 async function enterIdea(page: Page, origin: string) {
   await page.goto(origin)
   await page.getByRole('button', { name: 'Войти' }).click()
+  await page.getByRole('button', { name: 'Старые игры' }).click()
   await page.getByRole('button', { name: 'Своя идея' }).click()
   await page.locator('textarea').fill(phrase)
   await page.getByRole('button', { name: 'Разобрать идею' }).click()

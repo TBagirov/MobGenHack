@@ -1,0 +1,111 @@
+import { z } from 'zod'
+import type { Point, WorldMap } from '../../../spec/v3'
+import { IdeaSchema, art, text } from './idea'
+const direction = z.enum(['up', 'down', 'left', 'right'])
+const worldPoint = z.strictObject({ x: z.int().nonnegative(), y: z.int().nonnegative() })
+export const WorldMapSchema = z.strictObject({
+  width: z.int().min(24).max(48),
+  height: z.int().min(24).max(48),
+  tiles: z.string().regex(/^[gpwtrhbf]+$/),
+}).refine((map) => map.tiles.length === map.width * map.height)
+export const WorldObjectSchema = z.strictObject({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/),
+  kind: z.enum(['item', 'resource', 'gate', 'sign', 'target', 'sparkle']),
+  label: text(2, 44),
+  x: z.int().nonnegative(),
+  y: z.int().nonnegative(),
+})
+export const WorldNpcSchema = z.strictObject({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/),
+  name: text(2, 32),
+  x: z.int().nonnegative(),
+  y: z.int().nonnegative(),
+  facing: direction,
+  lines: z.array(text(1, 120)).min(1).max(8),
+})
+const questText = { star: z.union([z.literal(0), z.literal(1)]), text: text(6, 160), hint: text(3, 90) }
+export const WorldQuestSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('collect'), objectIds: z.array(z.string().min(1)).min(1), ...questText }),
+  z.strictObject({ type: z.literal('talk'), npcId: z.string().min(1), ...questText }),
+  z.strictObject({ type: z.literal('build'), placeIds: z.array(z.string().min(1)).min(1), needs: z.array(z.strictObject({ objectId: z.string().min(1), count: z.int().positive() })).min(1), ...questText }),
+  z.strictObject({ type: z.literal('pattern'), sequence: z.array(z.int().min(0).max(3)).min(3).max(6), ...questText }),
+  z.strictObject({ type: z.literal('deliver'), npcId: z.string().min(1), objectId: z.string().min(1), ...questText }),
+  z.strictObject({ type: z.literal('escort'), npcId: z.string().min(1), targetId: z.string().min(1), ...questText }),
+  z.strictObject({ type: z.literal('maze'), gateIds: z.array(z.string().min(1)).min(1), targetId: z.string().min(1), ...questText }),
+  z.strictObject({ type: z.literal('catch'), objectId: z.string().min(1), attempts: z.int().positive(), ...questText }),
+])
+export const isWalkable = (tile: string): boolean => ['g', 'p', 'b', 'f'].includes(tile)
+export const reachable = (map: WorldMap, from: Point): Set<string> => {
+  const found = new Set<string>()
+  if (from.x < 0 || from.x >= map.width || from.y < 0 || from.y >= map.height ||
+    !isWalkable(map.tiles[from.y * map.width + from.x] ?? '')) return found
+  const queue = [from]
+  found.add(`${from.x},${from.y}`)
+  for (let i = 0; i < queue.length; i++) {
+    const point = queue[i]
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const x = point.x + dx
+      const y = point.y + dy
+      const key = `${x},${y}`
+      if (x >= 0 && x < map.width && y >= 0 && y < map.height &&
+        !found.has(key) && isWalkable(map.tiles[y * map.width + x] ?? '')) {
+        found.add(key)
+        queue.push({ x, y })
+      }
+    }
+  }
+  return found
+}
+export const GameV3Schema = z.strictObject({
+  schemaVersion: z.literal(3),
+  idea: IdeaSchema,
+  art,
+  title: text(3, 48),
+  intro: text(6, 160),
+  winText: text(4, 130),
+  map: WorldMapSchema,
+  start: worldPoint,
+  hero: worldPoint,
+  npcs: z.array(WorldNpcSchema).max(12),
+  objects: z.array(WorldObjectSchema).min(1).max(40),
+  quests: z.array(WorldQuestSchema).min(2).max(8),
+}).superRefine((game, ctx) => {
+  const { map, start, hero, npcs, objects } = game
+  if (map.width > 48 || map.height > 48 || map.tiles.length !== map.width * map.height) return
+  const walks = reachable(map, start)
+  const key = (p: Point) => `${p.x},${p.y}`
+  const unique = (ids: string[]) => ids.length === new Set(ids).size
+  const invalid = (message: string) => ctx.addIssue({ code: 'custom', message })
+  const entities = [...npcs, ...objects]
+  if (!unique(entities.map((o) => o.id))) invalid('Повтор идентификатора')
+  const occupied = new Set(entities.map(key))
+  if (occupied.size !== entities.length || occupied.has(key(start)) || occupied.has(key(hero)))
+    invalid('Клетка уже занята')
+  if (!walks.has(key(hero)) || npcs.some((npc) => !walks.has(key(npc)))) invalid('Недоступная клетка героя или NPC')
+  for (const {x,y} of objects) {
+    if (x >= map.width || y >= map.height || ![[0,-1],[0,1],[-1,0],[1,0]].some(([dx,dy]) => walks.has(`${x+dx},${y+dy}`)))
+      invalid('Нельзя подойти к объекту')
+  }
+  const kinds = new Map(objects.map((o) => [o.id, o.kind]))
+  const gathered = new Set<string>()
+  const inventory = new Set<string>()
+  for (const q of game.quests) {
+    if ('npcId' in q && !npcs.some((npc) => npc.id === q.npcId)) invalid('Нет такого персонажа')
+    if ('targetId' in q && kinds.get(q.targetId) !== 'target') invalid('Нет такой цели')
+    if ('objectId' in q && !kinds.has(q.objectId)) invalid('Нет такого предмета')
+    if (q.type === 'maze' && (!unique(q.gateIds) || q.gateIds.some((id) => kinds.get(id) !== 'gate'))) invalid('Неверные ворота')
+    if (q.type === 'collect') {
+      for (const id of q.objectIds) {
+        if (gathered.has(id) || !['item','resource','sparkle'].includes(kinds.get(id) ?? '')) invalid('Нужны разные предметы')
+        gathered.add(id)
+        inventory.add(id)
+      }
+    }
+    if (q.type === 'build') {
+      if (!unique(q.placeIds) || q.placeIds.some((id) => kinds.get(id) !== 'target')) invalid('Неверные места сборки')
+      for (const need of q.needs) {
+        if (need.count !== 1 || !inventory.delete(need.objectId)) invalid('Не хватает ресурсов для сборки')
+      }
+    }
+  }
+})

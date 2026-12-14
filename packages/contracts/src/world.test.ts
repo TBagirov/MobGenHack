@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import examples from '../../../spec/worlds.json'
+import { GameV3Schema, reachable } from './index'
+
+const sample = () => GameV3Schema.parse(examples[0])
+
+it('принимает предмет у берега и отклоняет тот же предмет в кольце воды', () => {
+  const game = sample()
+  const { x, y } = game.objects[0]
+  const cells = [...game.map.tiles]
+  const index = y * game.map.width + x
+  cells[index + 1] = 'w'
+  game.map.tiles = cells.join('')
+  expect(GameV3Schema.safeParse(game).success).toBe(true)
+  for (const offset of [-1, game.map.width, -game.map.width]) cells[index + offset] = 'w'
+  game.map.tiles = cells.join('')
+  expect(GameV3Schema.safeParse(game).success).toBe(false)
+})
+
+it('требует три разных существующих предмета и не разрешает строить до сбора', () => {
+  const game = sample()
+  const collect = game.quests.find((q) => q.type === 'collect')
+  if (!collect) throw Error('В примере нужен сбор')
+  const original = collect.objectIds
+  for (const id of ['absent', original[0]]) {
+    collect.objectIds = [original[0], original[1], id]
+    expect(GameV3Schema.safeParse(game).success).toBe(false)
+  }
+  collect.objectIds = original
+  game.quests.reverse()
+  expect(GameV3Schema.safeParse(game).success).toBe(false)
+})
+
+it('отклоняет занятый старт, повтор ID и наложение персонажей', () => {
+  const game = sample()
+  const npc = game.npcs[0]
+  expect(GameV3Schema.safeParse({ ...game, start: { x: npc.x, y: npc.y } }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, npcs: [npc, { ...npc, id: 'guest' }] }).success).toBe(false)
+  game.objects[1].id = game.objects[0].id
+  expect(GameV3Schema.safeParse(game).success).toBe(false)
+})
+
+it('обход не перепрыгивает на другую строку или по диагонали, мост проходим', () => {
+  const map = { width: 3, height: 2, tiles: 'gbfgww' }
+  expect(reachable(map, { x: 2, y: 0 }).size).toBe(4)
+  expect(reachable({ ...map, tiles: 'gwfgww' }, { x: 2, y: 0 })).toEqual(new Set(['2,0']))
+})
