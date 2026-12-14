@@ -37,6 +37,22 @@ const shell = [
   '....wrPaaPrw....',
   '.....wrrrrw.....',
 ]
+const pearl = [
+  '............w...',
+  '...........www..',
+  '......kkkk..w...',
+  '....kkwwwwkk....',
+  '...kwwwwwwwsk...',
+  '...kwwsswwwsk...',
+  '..kwwswwwwssBk..',
+  '..kwwwwwwsssBk..',
+  '..kswwwssssBBk..',
+  '...kssssssBBk...',
+  '...kBsssBBBbk...',
+  '.w..kkBBbbkk....',
+  'www...kkkk......',
+  '.w..............',
+]
 const palm = [
   '...ggg...gggg...',
   '..gllGg.gllGGg..',
@@ -87,6 +103,10 @@ export function paintWhale(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 export function paintShell(ctx: CanvasRenderingContext2D, x: number, y: number) {
   sprite(ctx, shell, Math.round(x * 16), Math.round(y * 16) + 1)
+}
+
+export function paintPearl(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  sprite(ctx, pearl, Math.round(x * 16), Math.round(y * 16) + 1)
 }
 
 export function paintOceanTile(ctx: CanvasRenderingContext2D, map: WorldMap, x: number, y: number,
