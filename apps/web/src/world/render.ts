@@ -1,6 +1,6 @@
 import type { GameV3 } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
-import { paintOceanTile, paintShell, paintWhale } from './ocean'
+import { paintOceanTile, paintPearl, paintShell, paintWhale } from './ocean'
 
 const TILE = 16
 const COLORS = {
@@ -242,7 +242,9 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
       continue
     }
     const active = targets.includes(object.id)
-    if (game.art === 'ocean' && object.id === 'shell') paintShell(context, object.x - left, object.y - top)
+    if (game.art === 'ocean' && object.id === 'pearl') {
+      if (active) paintPearl(context, object.x - left, object.y - top)
+    } else if (game.art === 'ocean' && object.id === 'shell') paintShell(context, object.x - left, object.y - top)
     else paintObject(context, object.kind, object.x - left, object.y - top, active, time)
   }
   for (const npc of game.npcs) {

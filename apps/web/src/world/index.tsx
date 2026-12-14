@@ -169,6 +169,7 @@ export function WorldPlayer(props: Props) {
         </section>}
         {state.phase === 'challenge' && state.challenge && quest.type === 'pattern' && (
           <PatternChallenge
+            art={game.art}
             quest={quest}
             attempt={state.challenge}
             onInput={(input) => dispatch({ type: 'challenge', input })}

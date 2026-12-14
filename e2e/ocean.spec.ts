@@ -4,6 +4,7 @@ import { GameV3Schema, type GameV3 } from '@iskra/contracts'
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const mobile = { viewport: { width: 320, height: 740 }, hasTouch: true, isMobile: true }
 const mission = 'Помочь китёнку'
+const pearlMission = 'Найти жемчужину'
 
 async function createOcean(page: Page) {
   const generated = page.waitForResponse((response) => response.url().endsWith('/generations'))
@@ -28,7 +29,7 @@ test('Карточки показывают только доступные це
   await page.keyboard.press('Tab')
   await expect(ocean).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(goals).toHaveText([mission])
+  await expect(goals).toHaveText([mission, pearlMission])
   await expect(button(page, mission)).toHaveAttribute('aria-pressed', 'true')
   await button(page, 'Лес').click()
   await expect(goals).toHaveCount(3)
@@ -44,15 +45,16 @@ test('Цель Книги в Океане требует явного выбор
   await page.goto('/')
   await button(page, 'Войти').click()
   await button(page, 'Своя идея').click()
-  await page.getByLabel('Расскажи о приключении').fill('Кот ищет жемчужину в океане')
+  await page.getByLabel('Расскажи о приключении').fill('Кот строит плот в океане')
   await button(page, 'Разобрать идею').click()
   await expect(button(page, 'Создать игру')).toBeDisabled()
+  await expect(button(page, pearlMission)).toBeVisible()
   await button(page, mission).click()
   await expect(page.getByLabel('Цель', { exact: true })).toHaveValue(mission)
   await createOcean(page)
 })
 
-async function play(page: Page, game: GameV3, touch: boolean) {
+function controls(page: Page, touch: boolean) {
   const directions: Record<string, [string, string]> = {
     '↑': ['ArrowUp', 'Вверх'], '→': ['ArrowRight', 'Вправо'],
     '↓': ['ArrowDown', 'Вниз'], '←': ['ArrowLeft', 'Влево'],
@@ -65,7 +67,6 @@ async function play(page: Page, game: GameV3, touch: boolean) {
   const interact = (name = 'Действие') => touch ? button(page, name).tap() : page.keyboard.press('e')
   const guide = page.getByRole('status')
   const stars = page.locator('.forest-hud strong')
-  const canvas = page.locator('canvas')
   const capture = (name: string) => page.screenshot({
     path: test.info().outputPath(`${touch ? 'phone' : 'desktop'}-${name}.png`),
   })
@@ -77,6 +78,25 @@ async function play(page: Page, game: GameV3, touch: boolean) {
     }
     throw Error('Указатель не привёл к цели')
   }
+  async function talk(game: GameV3) {
+    await interact()
+    await expect(page.getByRole('heading', { name: 'Китёнок Буль' })).toBeVisible()
+    for (const [index, line] of game.npcs[0].lines.entries()) {
+      await expect(page.getByText(line)).toBeVisible()
+      if (touch) await button(page, 'Дальше').tap()
+      else {
+        if (index === 0) await page.keyboard.press('Tab')
+        await expect(button(page, 'Дальше')).toBeFocused()
+        await page.keyboard.press('Enter')
+      }
+    }
+  }
+  return { press, interact, guide, stars, capture, approach, talk }
+}
+
+async function play(page: Page, game: GameV3, touch: boolean) {
+  const { press, interact, guide, stars, capture, approach, talk } = controls(page, touch)
+  const canvas = page.locator('canvas')
   await expect(canvas).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Найди ракушку: 0 из 1' })).toBeVisible()
   await expect(stars).toHaveText(/Звёзд:.*0/)
@@ -125,23 +145,70 @@ async function play(page: Page, game: GameV3, touch: boolean) {
   await interact('Передать')
   await expect(stars).toHaveText(/Звёзд:.*2/)
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
-  await interact()
-  await expect(page.getByRole('heading', { name: 'Китёнок Буль' })).toBeVisible()
-  for (const [index, line] of game.npcs[0].lines.entries()) {
-    await expect(page.getByText(line)).toBeVisible()
-    if (touch) await button(page, 'Дальше').tap()
-    else {
-      if (index === 0) await page.keyboard.press('Tab')
-      await expect(button(page, 'Дальше')).toBeFocused()
-      await page.keyboard.press('Enter')
-    }
-  }
+  await talk(game)
   await expect(page.getByRole('heading', { name: 'Победа!' })).toBeVisible()
   await expect(stars).toHaveText(/Звёзд:.*3/)
   await capture('win')
 }
 
-test('Океан из фразы, препятствие, доставка и победа двух игроков', async ({ page, browser, baseURL }) => {
+async function playPearl(page: Page, game: GameV3, touch: boolean) {
+  const { interact, stars, capture, approach, talk } = controls(page, touch)
+  const pattern = game.quests[1]
+  if (pattern.type !== 'pattern') throw Error('Нет узора волн')
+  const names = ['Ракушка', 'Волна', 'Рыбка', 'Звезда']
+  const send = (symbol: number) => touch
+    ? button(page, names[symbol]).tap()
+    : page.keyboard.press(String(symbol + 1))
+  const panel = page.getByRole('region', { name: 'Повтори узор' })
+  await expect(page.getByRole('heading', { name: 'Спроси китёнка о жемчужине' })).toBeVisible()
+  await expect(stars).toHaveText(/Звёзд:.*0/)
+  await expect(button(page, 'Рюкзак · 0')).toBeVisible()
+  await approach()
+  await talk(game)
+  await expect(stars).toHaveText(/Звёзд:.*1/)
+  await expect(page.getByRole('heading', { name: 'Повтори узор волн' })).toBeVisible()
+  await interact()
+  await expect(panel.getByRole('heading')).toBeFocused()
+  await expect(panel.getByRole('listitem').locator('.sr')).toHaveText(pattern.sequence.map(i => names[i]))
+  await expect(button(page, 'Вернуться на остров')).toBeVisible()
+  await capture('waves')
+  if (touch) {
+    await button(page, 'Вернуться на остров').tap()
+    await expect(button(page, 'Действие')).toBeFocused()
+    await interact()
+    await button(page, 'Начать повтор').tap()
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
+    for (const name of names) {
+      const option = button(page, name)
+      await expect(option).toBeInViewport({ ratio: 1 })
+      const box = await option.boundingBox()
+      expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(48)
+    }
+  } else {
+    await page.keyboard.press('Tab')
+    await expect(button(page, 'Начать повтор')).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  await send(pattern.sequence[0])
+  await expect(panel.getByRole('status')).toHaveText('1 из 4')
+  await send((pattern.sequence[1] + 1) % 4)
+  await expect(panel.getByRole('status')).toHaveText('Почти! Попробуй с начала. 0 из 4')
+  await expect(stars).toHaveText(/Звёзд:.*1/)
+  await capture('retry')
+  for (const symbol of pattern.sequence) await send(symbol)
+  await expect(panel).toBeHidden()
+  await expect(stars).toHaveText(/Звёзд:.*2/)
+  await expect(page.getByRole('heading', { name: 'Найди жемчужину: 0 из 1' })).toBeVisible()
+  await approach()
+  await capture('pearl')
+  await interact()
+  await expect(page.getByRole('heading', { name: 'Победа!' })).toBeVisible()
+  await expect(page.getByText(game.winText)).toBeVisible()
+  await expect(stars).toHaveText(/Звёзд:.*3/)
+  await capture('pearl-win')
+}
+
+test('Океан из фразы, препятствие, доставка и победа двух игроков', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await button(page, 'Войти').click()
@@ -152,24 +219,67 @@ test('Океан из фразы, препятствие, доставка и п
   await expect(page.getByLabel('Цель', { exact: true })).toHaveValue(mission)
   const game = await createOcean(page)
   await play(page, game, false)
+  await publishAndReplay(page, game, 1, play)
+})
+
+async function publishAndReplay(page: Page, game: GameV3, revision: number, replay: typeof play) {
+  const browser = page.context().browser()
+  if (!browser) throw Error('Нужен второй контекст Chromium')
   await button(page, 'Опубликовать').click()
   const published = page.waitForResponse((r) => r.url().endsWith('/publications'))
   await button(page, 'Подтвердить публикацию').click()
   const publication = await (await published).json()
   expect(publication.game).toEqual(game)
-  const guest = await browser.newPage({ baseURL, ...mobile, reducedMotion: 'reduce' })
+  expect(publication.revision).toBe(revision)
+  const guest = await browser.newPage({ baseURL: new URL(page.url()).origin, ...mobile, reducedMotion: 'reduce' })
   try {
     await guest.goto('/')
     await button(guest, 'Другой ник').tap()
     await button(guest, 'Войти').tap()
     await guest.getByRole('link', { name: 'Лента' }).tap()
     const snapshot = guest.waitForResponse((r) => r.url().endsWith(`/publications/${publication.publicationId}`))
-    await guest.getByRole('article').filter({ hasText: game.title }).getByRole('button').tap()
+    const card = guest.getByRole('article').filter({ hasText: game.title })
+    await expect(card).toContainText(`v${revision}`)
+    await card.getByRole('button').tap()
     const copy = GameV3Schema.parse((await (await snapshot).json()).game)
     expect(copy).toEqual(game)
-    await play(guest, copy, true)
+    await replay(guest, copy, true)
     await expect(button(guest, 'Опубликовать')).toHaveCount(0)
   } finally {
     await guest.close()
   }
+}
+
+test('Поиск жемчужины начинается из русской фразы', async ({ page }) => {
+  await page.goto('/')
+  await button(page, 'Войти').click()
+  await button(page, 'Своя идея').click()
+  await page.getByLabel('Расскажи о приключении').fill('Кот ищет жемчужину в океане')
+  await button(page, 'Разобрать идею').click()
+  await expect(page.getByLabel('Цель', { exact: true })).toHaveValue(pearlMission)
+  await button(page, 'Создать игру').click()
+  await expect(page.getByRole('heading', { name: 'Спроси китёнка о жемчужине' })).toBeVisible()
+})
+
+test('Изменение доставки на поиск жемчужины и две победы во второй версии', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await button(page, 'Войти').click()
+  await button(page, 'Океан').click()
+  const first = await createOcean(page)
+  await play(page, first, false)
+  await button(page, 'Изменить').click()
+  await expect(button(page, mission)).toHaveAttribute('aria-pressed', 'true')
+  await button(page, pearlMission).click()
+  const generated = page.waitForResponse(r => r.url().endsWith('/generations'))
+  await button(page, 'Создать новую версию').click()
+  const draft = await (await generated).json()
+  expect(draft.revision).toBe(2)
+  const second = GameV3Schema.parse(draft.game)
+  expect(second.idea).toEqual({ ...first.idea, goal: 'find', mission: pearlMission })
+  expect(second.map).toEqual(first.map)
+  expect(second.start).toEqual(first.start)
+  expect(second.quests.map(q => q.type)).toEqual(['talk', 'pattern', 'collect'])
+  await playPearl(page, second, false)
+  await publishAndReplay(page, second, 2, playPearl)
 })

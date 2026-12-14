@@ -85,11 +85,13 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
     <div className="studio-actions stack">
       <ErrorNote error={error} />
       {needsBook && <p role="status">{theme
-        ? `В мире «${theme.title}» пока доступна цель «${theme.goals[0].label}».`
+        ? `В мире «${theme.title}» пока нет такой цели. Выбери другую.`
         : base ? 'Выбери Лес или Океан.' : 'Этот мир доступен в «Книге».'}</p>}
-      {needsBook && theme && (
-        <Button onClick={() => update(pickTheme(theme))}>{theme.goals[0].label}</Button>
-      )}
+      {needsBook && theme?.goals.map((goal) => (
+        <Button key={goal.id} onClick={() => update({ goal: goal.id, mission: goal.label })}>
+          {goal.label}
+        </Button>
+      ))}
       <Button className="primary create" disabled={needsBook} onClick={() => run('auto')}>
         <Sparkles />
         {busy
