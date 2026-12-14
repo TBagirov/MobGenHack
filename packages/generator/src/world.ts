@@ -1,5 +1,6 @@
-import { GameV3Schema, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
+import { GameV3Schema, supportsWorld, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
 import { initial, route, step } from '@iskra/engine'
+import ocean from '../worlds/ocean.json' with { type: 'json' }
 
 // Каждый объект требует не более одного подхода. Лимит исключает зацикливание на
 // неподдерживаемой механике или диалоге, в котором нет продвижения.
@@ -31,13 +32,17 @@ export function canWin(game: GameV3) {
   return state.result === 'win'
 }
 
-function forest(seed: string) {
+function seededRandom(seed: string) {
   let hash = 2166136261
   for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
-  function random(n: number) {
+  return function random(n: number) {
     hash = (Math.imul(hash, 1664525) + 1013904223) >>> 0
     return Math.floor((hash / 4294967296) * n)
   }
+}
+
+function forest(seed: string) {
+  const random = seededRandom(seed)
   const width = 48
   const height = 48
   const cx = 20 + random(8)
@@ -137,9 +142,62 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
   }
 }
 
+function oceanGame(idea: Idea, seed: string): GameV3 {
+  const random = seededRandom(seed)
+  const width = 48
+  const height = 48
+  const tiles = Array<string>(width * height).fill('w')
+  // С обеих сторон оставляем место для пролёта в 13 клеток, радиуса 4 и полосы воды.
+  const start = { x: 18 + random(12), y: 12 + random(14) }
+  const direction = random(2) ? 1 : -1
+  const across = 10 + random(4)
+  const down = 10 + random(4)
+  const point = (dx: number, dy: number) => ({ x: start.x + direction * dx, y: start.y + dy })
+  function set(dx: number, dy: number, tile: string) {
+    const { x, y } = point(dx, dy)
+    tiles[y * width + x] = tile
+  }
+  // Два настила соединяют центры островов. Песок перекрывает их концы.
+  for (let x = 0; x <= across; x++) set(x, 0, 'b')
+  for (let y = 0; y <= down; y++) set(across, y, 'b')
+  function island(cx: number, cy: number, radius: number) {
+    for (let y = -radius; y <= radius; y++) {
+      for (let x = -radius; x <= radius; x++) {
+        if (x * x + y * y <= radius * radius + 1)
+          set(cx + x, cy + y, x === 0 || y === 0 ? 'p' : 'g')
+      }
+    }
+  }
+  island(0, 0, 3)
+  island(across, 0, 3 + random(2))
+  island(across, down, 3)
+  set(-2, -1, 't')
+  set(1, 2, 't')
+  set(across - 1, -2, 'r')
+  set(across + 2, 1, 'r')
+  set(across - 2, down + 1, 't')
+  for (let y = -1; y <= 1; y++) set(across + 3, down + y, 'f')
+
+  const shell = { ...point(across, 0), id: 'shell', kind: 'item' as const, label: ocean.item }
+  const whale = { ...point(across + 3, down), id: 'whale', name: ocean.name,
+    lines: ocean.lines, facing: direction === 1 ? 'left' as const : 'right' as const }
+  return {
+    schemaVersion: 3, idea, art: 'ocean', start, hero: start,
+    map: { width, height, tiles: tiles.join('') },
+    intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
+    title: ocean.title, winText: ocean.winText, objects: [shell], npcs: [whale],
+    quests: [
+      { type: 'collect', objectIds: [shell.id], star: 1, ...ocean.collect },
+      { type: 'deliver', objectId: shell.id, npcId: whale.id, star: 1, ...ocean.deliver },
+      { type: 'talk', npcId: whale.id, star: 1, ...ocean.talk },
+    ],
+  }
+}
+
 export function buildWorld(idea: Idea, seed: string): GameV3 {
-  if (idea.themeId !== 'forest') throw Error('GEN_INVALID')
-  const game = GameV3Schema.parse(forestGame(idea, forest(seed)))
+  if (!supportsWorld(idea)) throw Error('GEN_INVALID')
+  const game = GameV3Schema.parse(idea.themeId === 'ocean'
+    ? oceanGame(idea, seed) : forestGame(idea, forest(seed)))
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
 }
