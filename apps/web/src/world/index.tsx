@@ -62,6 +62,7 @@ export function WorldPlayer(props: Props) {
   const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
   const quest = game.quests[state.questIndex]
   const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
+  const actionLabel = quest.type === 'deliver' && path?.length === 0 ? 'Передать' : 'Действие'
   useEffect(() => {
     if (previousPhase.current === 'challenge' && playing)
       actionButton.current?.focus({ preventScroll: true })
@@ -138,7 +139,7 @@ export function WorldPlayer(props: Props) {
           <div className="forest-guide" role="status">
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
             {panel === 'hint' && <div>{quest.hint}</div>}
-            {path?.length ? `${arrows[path[0]]} До цели: ${path.length}` : 'Цель рядом · Действие'}
+            {path?.length ? `${arrows[path[0]]} До цели: ${path.length}` : `Цель рядом · ${actionLabel}`}
           </div>
           <div className="forest-pad">
             {(['up', 'left', 'down', 'right'] as const).map((dir) =>
@@ -158,7 +159,7 @@ export function WorldPlayer(props: Props) {
           </div>
           <Button ref={actionButton} className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
             onClick={() => { stop(); dispatch({ type: 'interact' }) }}>
-            Действие
+            {actionLabel}
           </Button>
         </>}
         {state.phase === 'dialogue' && npc && <section className="forest-panel stack">

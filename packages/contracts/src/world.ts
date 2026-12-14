@@ -101,6 +101,8 @@ export const GameV3Schema = z.strictObject({
         inventory.add(id)
       }
     }
+    if (q.type === 'deliver' && !inventory.delete(q.objectId))
+      invalid('Собери предмет до доставки')
     if (q.type === 'build') {
       if (!unique(q.placeIds) || q.placeIds.some((id) => kinds.get(id) !== 'target')) invalid('Неверные места сборки')
       for (const need of q.needs) {
