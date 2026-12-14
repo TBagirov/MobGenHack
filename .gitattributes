@@ -4,3 +4,5 @@
 *.mjs text eol=lf
 *.json text eol=lf
 *.csv text eol=crlf
+*.pdf binary
+*.png binary
