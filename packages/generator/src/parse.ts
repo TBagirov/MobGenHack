@@ -72,7 +72,9 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     ? location.includes(' ') && fold(location) !== 'небесном городе'
       ? packs.find((p) => fold(p.title) === fold(customWorld(location)))
       : detect(location)
-    : (detect(before) ?? detect(text))
+    : (detect(before) ?? detect(text) ??
+      (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))
+        ? packs.find((p) => p.id === 'ocean') : undefined))
   const target = place?.[1] ?? object
   const prefix =
     goal === 'build'
