@@ -59,7 +59,7 @@ flowchart LR
 | `talk` | `npcId` | диалог дочитан |
 | `build` | `placeIds[], needs[{objectId, count}]` | все места заполнены, ресурсы списаны |
 | `pattern` | `sequence[3..6]` | последовательность совпала; ошибка — сначала |
-| `deliver` | `npcId, objectId` | предмет у героя, NPC рядом |
+| `deliver` | `npcId, objectId` | действие с соседней клетки NPC передаёт один ранее собранный предмет |
 | `escort` | `npcId, targetId` | NPC на цели |
 | `maze` | `gateIds[], targetId` | герой на цели; ворота открыты действием с соседней клетки |
 | `catch` | `objectId, attempts` | `attempts` касаний |
@@ -92,7 +92,7 @@ flowchart LR
 | DELETE `/session` | — 204, отзыв токена |
 | POST `/ideas/parse` | ParseRequest | Interpretation. Исходная строка не сохраняется |
 | POST `/voice` | аудио audio/webm, audio/mp4, audio/ogg | `{text}` после проверки |
-| POST `/generations` | GenerationRequest | `format: world` — Лес v3 (`find`, `build`); `book` или отсутствие поля — v1/v2. При правке передай `baseVersionId`. |
+| POST `/generations` | GenerationRequest | `format: world` — Лес v3 (`find`, `build`, `rescue`); `book` или отсутствие поля — v1/v2. При правке передай `baseVersionId`. |
 | GET `/drafts/:versionId` | UUID | Draft только автору; чужой и отсутствующий — одинаковый 404 |
 | POST `/publications` | `{versionId}` | Publication неизменяемого снимка. Повтор возвращает прежнюю |
 | GET `/feed?cursor=...` | cursor необязателен | Feed по 20 карточек; пустая — `{items:[],nextCursor:null}` |

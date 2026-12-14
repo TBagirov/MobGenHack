@@ -15,6 +15,7 @@ const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: Boo
 const forestGoals: Theme['goals'] = [
   { id: 'find', label: 'Найти искры' },
   { id: 'build', label: 'Зажечь маяк' },
+  { id: 'rescue', label: 'Помочь совёнку вернуться в гнездо' },
 ]
 export function Studio({ catalog, api, base, initial, onReady, initialBook }: StudioProps & { initialBook?: boolean }) {
   const { heroes } = catalog
@@ -34,7 +35,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const [parsedText, setParsedText] = useState('')
   const [recording, setRecording] = useState(false)
   const dirty = text.trim() !== parsedText.trim() && Boolean(text.trim())
-  const needsBook = !bookMode && (idea.themeId !== 'forest' || idea.goal === 'rescue')
+  const needsBook = !bookMode && idea.themeId !== 'forest'
   const [review, setReview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,7 +92,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const start = !dirty && (
     <div className="studio-actions stack">
       <ErrorNote error={error} />
-      {needsBook && <p>Пока в Лесу можно искать искры и строить маяк. {base ? 'Выбери цель Леса.' : 'Эта идея доступна в «Книге».'}</p>}
+      {needsBook && <p>{base ? 'Выбери мир «Лес».' : 'Этот мир доступен в «Книге».'}</p>}
       <Button className="primary create" disabled={needsBook} onClick={() => run('auto')}>
         <Sparkles />
         {busy
