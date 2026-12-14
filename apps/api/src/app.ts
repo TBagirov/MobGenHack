@@ -7,6 +7,7 @@ import { z } from 'zod'
 import {
   type Generator,
   GenerationRequestSchema,
+  supportsWorld,
   CatalogSchema,
   InterpretationSchema,
 } from '@iskra/contracts'
@@ -127,7 +128,7 @@ export function buildApp(options: Options) {
         limit(`gen:${author}`, 6)
         if (busy.has(author)) throw new Failure(409, 'CONFLICT')
         checkContent(idea)
-        if (input.format === 'world' && idea.themeId !== 'forest')
+        if (input.format === 'world' && !supportsWorld(idea))
           throw new Failure(400, 'INVALID')
         if (
           idea.themeId !== 'custom' &&

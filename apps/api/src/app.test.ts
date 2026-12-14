@@ -112,6 +112,25 @@ it('таймаут и неверный ответ не создают части
   expect((await request('generations', author, input())).statusCode).toBe(200)
 })
 
+it('разрешает в Океане только доставку v3 и сохраняет прежние цели Книги', async () => {
+  const { login, request } = start()
+  const author = await login()
+  const parse = async (text: string) => (await request('ideas/parse', author, { text })).json().idea
+  for (const text of ['Помочь китёнку', 'В океане кот помогает киту вернуться к стае']) {
+    const idea = await parse(text)
+    expect(idea).toMatchObject({ themeId: 'ocean', goal: 'rescue' })
+    const result = await request('generations', author, { ...input(), idea, format: 'world' })
+    expect(result.json().game).toMatchObject({ schemaVersion: 3, art: 'ocean', idea })
+  }
+  for (const text of ['Кот ищет жемчужину в океане', 'Кот строит плот в океане']) {
+    const data = { ...input(), idea: await parse(text) }
+    const result = await request('generations', author, { ...data, format: 'world' })
+    expect(result.statusCode).toBe(400)
+    expect(result.json().code).toBe('INVALID')
+    expect((await request('generations', author, data)).json().game.schemaVersion).toBe(1)
+  }
+})
+
 it('проверяет формат и достижимость победы до сохранения, включая повтор запроса', async () => {
   const gen = createGenerator()
   const { login, request } = start(':memory:', gen)
@@ -146,6 +165,31 @@ function testDatabase() {
   temp.push(dir)
   return join(dir, 'test.sqlite')
 }
+it('после перезапуска новый профиль видит снимки Леса и Океана, но не черновики', async () => {
+  const path = testDatabase()
+  const { request, login, app } = start(path)
+  const author = await login()
+  const saved = []
+  for (const text of ['Лисёнок помогает совёнку вернуться в гнездо в лесу', 'Кот помогает китёнку в океане']) {
+    const idea = createGenerator().parse(text).idea
+    const draft = await request('generations', author, { ...input(), idea, format: 'world' })
+    expect(draft.statusCode).toBe(200)
+    const { versionId, game } = draft.json()
+    const publication = await request('publications', author, { versionId })
+    expect(publication.statusCode).toBe(200)
+    saved.push({ versionId, game, publicationId: publication.json().publicationId })
+  }
+  await app.close()
+  opened.pop()
+  const fresh = start(path)
+  const guest = await fresh.login()
+  for (const { versionId, game, publicationId } of saved) {
+    expect((await fresh.request(`drafts/${versionId}`, guest)).statusCode).toBe(404)
+    const result = await fresh.request(`publications/${publicationId}`, guest)
+    expect(result.json().game).toEqual(game)
+  }
+})
+
 it('перепроверяет изменённое содержимое и структуру перед публикацией', async () => {
   const path = testDatabase()
   const { login, request } = start(path)

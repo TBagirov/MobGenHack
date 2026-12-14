@@ -1,6 +1,6 @@
 # Устройство прототипа
 
-Решения и основания — в [spec/ARCHITECTURE.md](../spec/ARCHITECTURE.md). Работают Лес v3 и «Книга» v1/v2. Подключение модели и банков тем для миров на диаграмме — план, а не текущая реализация. Статус проверок — [HANDOFF](../HANDOFF.md).
+Решения и основания — в [spec/ARCHITECTURE.md](../spec/ARCHITECTURE.md). Работают Лес и Океан v3 и «Книга» v1/v2. Тексты Океана вынесены в `packages/generator/worlds/ocean.json`. Подключение модели для миров остаётся в плане. Статус проверок — [HANDOFF](../HANDOFF.md).
 
 ```mermaid
 flowchart TD
