@@ -41,6 +41,7 @@ it.each([
   const { idea } = gen.parse(phrase)
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
   expect(game.idea).toEqual(idea)
+  if (game.schemaVersion === 3) throw Error('Ожидалась Книга')
   expect(game.scenes).toHaveLength(3)
 })
 
@@ -49,6 +50,7 @@ it('сохраняет свободное имя, материал и задач
   expect(needsReview).toBe(true)
   expect(idea).toMatchObject({ heroName: 'Барсук', goal: 'build', mission: 'Собрать мост из нот' })
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  if (game.schemaVersion === 3) throw Error('Ожидалась Книга')
   expect(game.scenes[0].text).toContain('мост из нот') // материал процитирован в первой сцене
   expect(game.scenes[2].text).toContain('берегами')
 })
@@ -64,6 +66,7 @@ it('для поиска и постройки меняются хотя бы д�
     (await gen.build(gen.parse(phrase).idea, 'rules', 'a', new AbortController().signal)).game
   const a = await make('Робот ищет звёздную карту в космосе')
   const b = await make('Робот строит лунный маяк в космосе')
+  if (a.schemaVersion === 3 || b.schemaVersion === 3) throw Error('Ожидалась Книга')
   expect(
     a.scenes.filter(
       (s, i) =>
@@ -88,6 +91,7 @@ it('история про совёнка — формат v2 с поисково
   const idea = gen.parse('Лисёнок помогает совёнку вернуться в гнездо в лесу').idea
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
   expect(game.schemaVersion).toBe(2)
+  if (game.schemaVersion !== 2) throw Error('Ожидался поиск')
   const first = game.scenes[0]
   expect('items' in first).toBe(true)
   if ('items' in first) {
@@ -111,6 +115,7 @@ it('остальные планы — без поисковых сцен (schema
     const idea = gen.parse(phrase).idea
     const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
     expect(game.schemaVersion).toBe(1)
+    if (game.schemaVersion !== 1) throw Error('Ожидалась история')
     expect(game.scenes.every((s) => 'choices' in s)).toBe(true)
   }
 })
@@ -138,6 +143,7 @@ it('план «Построить мостик» — v2 со сборочной 
   const idea = gen.parse('Лисёнок строит мостик в лесу').idea
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
   expect(game.schemaVersion).toBe(2)
+  if (game.schemaVersion !== 2) throw Error('Ожидалась сборка')
   const first = game.scenes[0]
   expect('pieces' in first).toBe(true)
   if ('pieces' in first) {
@@ -179,6 +185,7 @@ it('смена только мира меняет минимум два зада
     for (const [a, b] of pairs) {
       const ga = await make(a, goal)
       const gb = await make(b, goal)
+      if (ga.schemaVersion === 3 || gb.schemaVersion === 3) throw Error('Ожидалась Книга')
       const diff = ga.scenes.filter((scene, i) => {
         const other = gb.scenes[i]
         const answers = (s: typeof scene) =>
@@ -192,6 +199,7 @@ it('собственный мир и предмет отражены в дейс
   const base = gen.parse('Кот ищет звёздный ключ').idea
   const idea = { ...base, themeId: 'custom', world: 'Мастерская облаков', mission: 'Найти звёздный ключ' }
   const { game } = await gen.build(idea, 'rules', 'a', new AbortController().signal)
+  if (game.schemaVersion === 3) throw Error('Ожидалась Книга')
   const texts = JSON.stringify(game.scenes)
   expect(texts).toContain('Мастерская облаков')
   expect(texts).toContain('ключ')

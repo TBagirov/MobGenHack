@@ -37,6 +37,7 @@ test('отмена, сворачивание и отказ разрешения 
       }
     })
     await page.getByRole('button', { name: 'Войти' }).click()
+    await page.getByRole('button', { name: 'Старые игры' }).click()
     await page.getByText('Сказать идею').click()
     await expect(page.getByText(/Слушаю/)).toBeVisible()
     await page.getByText('Отменить').click()
@@ -87,6 +88,7 @@ if (process.env.ISKRA_TEST_WAV) {
       })
       await page.goto('/')
       await page.getByRole('button', { name: 'Войти' }).click()
+      await page.getByRole('button', { name: 'Старые игры' }).click()
       await page.getByText('Сказать идею').click()
       await expect(page.getByText(/Слушаю/)).toBeVisible()
       const res = await page.waitForResponse((response) => response.url().endsWith('/voice'))

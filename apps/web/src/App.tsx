@@ -112,7 +112,7 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
       onExit={() => go('/feed')}
       onEdit={shared ? undefined : () => go(`/edit/${id}`)}
       onPublish={shared ? undefined : () => api.publish(id)}
-      onRemix={shared ? () => go('/create', { state: data.game.idea }) : undefined}
+      onRemix={shared ? () => go('/create', { state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 } }) : undefined}
     />
   )
 }
@@ -216,7 +216,8 @@ export function App() {
               <Studio
                 api={api}
                 catalog={catalog}
-                initial={location.state}
+                initial={location.state?.idea}
+                initialBook={location.state?.book}
                 onReady={(d) => navigate(`/play/${d.versionId}`)}
               />
             }

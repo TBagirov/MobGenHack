@@ -24,7 +24,7 @@ flowchart LR
 
 ## Связи пакетов
 
-- Workspaces: `@iskra/web`, `@iskra/api`, `@iskra/contracts`, `@iskra/engine`, `@iskra/generator`. ESM. Зависимости только вниз: `contracts` ни от кого; `engine` ← `contracts`; `generator` ← `contracts`; `api` ← все; `web` ← `contracts`, `engine`. `web` никогда не импортирует `generator`.
+- Workspaces: `@iskra/web`, `@iskra/api`, `@iskra/contracts`, `@iskra/engine`, `@iskra/generator`. ESM. Зависимости только вниз: `contracts` ни от кого; `engine` ← `contracts`; `generator` ← `contracts`, `engine` (автопилот); `api` ← все; `web` ← `contracts`, `engine`. `web` никогда не импортирует `generator`.
 - `@iskra/contracts`: типы v3 и схемы `GameV3Schema`, `WorldMapSchema`, `WorldNpcSchema`, `WorldObjectSchema`, `WorldQuestSchema`; чистые правила `isWalkable(tile)` и `reachable(map, from): Set<string>` (BFS по 4 соседям, мост проходим, вода, дерево, камень, дом — нет). `GenerationRequestSchema` получает необязательный `format: 'world' | 'book'`; отсутствие означает прежний запрос.
 - `@iskra/engine`: `initial(game): GameState` и `step(game, state, action): GameState`. Чистые, без времени, сети, случайности и мутаций. `GameSchema` — union, движок ветвится по `schemaVersion`: v1/v2 идут в прежний книжный движок, v3 — в `world`.
 - `@iskra/generator`: `createGenerator(config)`; `buildWorld(idea, seed): GameV3`. Детерминирован: тот же `idea` + `seed` → тот же мир. Ошибки — `GEN_INVALID`, `GEN_TIMEOUT`, `GEN_DOWN`.
@@ -66,7 +66,7 @@ flowchart LR
 
 У каждого звена `star: 0|1`, `text` (6–160), `hint` (3–90). Победа — пройдена вся цепочка.
 
-**Черновик `packages/contracts/src/world.ts` сегодня отстаёт от этой таблицы:** `collect` записан как `objectId + count` при одном объекте (вместо `objectIds[]`), достижимость объекта требует все четыре соседа (вместо «хотя бы одна»). Обе правки — в схему, перечень и порядок — в [ARCHITECTURE §4](ARCHITECTURE.md) и [HANDOFF](../HANDOFF.md).
+Правила `collect.objectIds` и достижимости у кромки воды проверены в `packages/contracts/src/world.test.ts`.
 
 ### Движок мира
 
@@ -91,7 +91,7 @@ flowchart LR
 | DELETE `/session` | — 204, отзыв токена |
 | POST `/ideas/parse` | ParseRequest | Interpretation. Исходная строка не сохраняется |
 | POST `/voice` | аудио audio/webm, audio/mp4, audio/ogg | `{text}` после проверки |
-| POST `/generations` | GenerationRequest с `format` | Draft новой игры или новой версии. **Целевое поведение:** `format: 'world'` (по умолчанию) собирает v3, `'book'` — прежний путь v1/v2. **Сегодня:** `format` в схеме есть, но необязателен и ни один потребитель его не читает; запрос без `format` идёт в «Книгу». World-ветка включается вместе с v3 в `GameSchema` — см. [HANDOFF](../HANDOFF.md) |
+| POST `/generations` | GenerationRequest | `format: world` — Лес v3 (`find`, `build`); `book` или отсутствие поля — v1/v2. При правке передай `baseVersionId`. |
 | GET `/drafts/:versionId` | UUID | Draft только автору; чужой и отсутствующий — одинаковый 404 |
 | POST `/publications` | `{versionId}` | Publication неизменяемого снимка. Повтор возвращает прежнюю |
 | GET `/feed?cursor=...` | cursor необязателен | Feed по 20 карточек; пустая — `{items:[],nextCursor:null}` |
@@ -110,7 +110,7 @@ flowchart LR
 
 ### Хранилище
 
-SQLite, миграции на старте, внешние ключи, параметризованные запросы. Мир лежит в `versions.game_json` и `publications.snapshot_json` целиком — миграция схемы БД не нужна.
+SQLite, миграции на старте, внешние ключи, параметризованные запросы. Мир лежит в `versions.body` и `publications.body` целиком. Ниже — логическая модель; физические имена полей см. в `apps/api/src/migrations.ts`.
 
 ```text
 authors(id PK, nickname, created_at)

@@ -31,6 +31,7 @@ export type GenerationRequest = {
   baseVersionId?: Id
   mode: 'auto' | 'rules'
   requestId: Id
+  format?: 'world' | 'book'
 }
 export type Choice = { label: string, feedback: string, stars: 0 | 1 }
 export type Scene = {
@@ -73,7 +74,8 @@ export type StoryV2 = {
 }
 export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art }
 export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art }
-export type Game = GameV1 | GameV2
+export type BookGame = GameV1 | GameV2
+export type Game = BookGame | import('./v3').GameV3
 export type Draft = {
   gameId: Id
   versionId: Id
@@ -155,6 +157,6 @@ export type VoiceProps = {
 export interface Generator {
   themes(): Theme[]
   parse(text: string): Interpretation
-  build(idea: Idea, mode: GenerationRequest['mode'], seed: string, signal: AbortSignal):
-    Promise<{ game: Game, source: Draft['source'] }>
+  build(idea: Idea, mode: GenerationRequest['mode'], seed: string, signal: AbortSignal,
+    format?: GenerationRequest['format']): Promise<{ game: Game, source: Draft['source'] }>
 }

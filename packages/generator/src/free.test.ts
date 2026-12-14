@@ -7,6 +7,7 @@ it('в мосте из нот верную награду даёт продол�
   const { idea } = gen.parse('Пусть барсук соберёт мост из нот')
   for (const seed of ['a', 'b']) {
     const { game } = await gen.build(idea, 'rules', seed, new AbortController().signal)
+    if (game.schemaVersion === 3) throw Error('Ожидалась Книга')
     const last = game.scenes[2]
     expect(last.text).toContain('до, ре, до, ре, до')
     expect(last.choices.find((c) => c.stars === 1)?.label).toBe('Ре')

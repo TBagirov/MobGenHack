@@ -127,6 +127,8 @@ export function buildApp(options: Options) {
         limit(`gen:${author}`, 6)
         if (busy.has(author)) throw new Failure(409, 'CONFLICT')
         checkContent(idea)
+        if (input.format === 'world' && (idea.themeId !== 'forest' || idea.goal === 'rescue'))
+          throw new Failure(400, 'INVALID')
         if (
           idea.themeId !== 'custom' &&
           !catalog.themes.some((t) => t.id === idea.themeId && t.title === idea.world)

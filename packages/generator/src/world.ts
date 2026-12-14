@@ -1,0 +1,103 @@
+import { GameV3Schema, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
+import { initial, route, step } from '@iskra/engine'
+
+// Каждый объект требует не более одного подхода. Лимит исключает зацикливание на
+// неподдерживаемой механике или диалоге, в котором нет продвижения.
+export function canWin(game: GameV3) {
+  let state = initial(game)
+  let budget = game.objects.length + game.quests.length
+  for (const q of game.quests) {
+    if (q.type === 'talk') budget += game.npcs.find((n) => n.id === q.npcId)?.lines.length ?? 0
+  }
+  while (budget-- > 0 && state.phase !== 'end') {
+    if (state.phase === 'dialogue') {
+      state = step(game, state, { type: 'choose', i: 0 })
+      continue
+    }
+    const path = route(game, state)
+    if (!path) return false
+    for (const dir of path) state = step(game, state, { type: 'move', dir })
+    const next = step(game, state, { type: 'interact' })
+    if (next === state) return false
+    state = next
+  }
+  return state.result === 'win'
+}
+
+function forest(seed: string) {
+  let hash = 2166136261
+  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
+  function random(n: number) {
+    hash = (Math.imul(hash, 1664525) + 1013904223) >>> 0
+    return Math.floor((hash / 4294967296) * n)
+  }
+  const width = 48
+  const height = 48
+  const cx = 20 + random(8)
+  const cy = 19 + random(10)
+  const mirror = random(2) ? 1 : -1
+  const point = (dx: number, dy: number) => ({ x: cx + mirror * dx, y: cy + dy })
+  const tiles: string[] = []
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = (x - cx) * mirror
+      const dy = y - cy
+      const river = 3 + Math.round(Math.sin(dy / 3))
+      const road = (Math.abs(dx) <= 11 && (dy === 0 || Math.abs(dy) === 7))
+        || (Math.abs(dy) <= 7 && [-7, 0, 7].includes(dx))
+      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1
+      // Препятствия на разреженной сетке не перекрывают подходы к тропам и мостам.
+      const obstacle = x % 2 === 0 && y % 2 === 0 && Math.abs(dx - river) > 2
+      if (edge) tiles.push('t')
+      else if (dx === river || dx === river + 1) tiles.push(road ? 'b' : 'w')
+      else if (road) tiles.push('p')
+      else if (obstacle && random(5)) tiles.push(random(5) ? 't' : 'r')
+      else tiles.push(random(9) ? 'g' : 'f')
+    }
+  }
+  return { map: { width, height, tiles: tiles.join('') }, point }
+}
+
+export function buildWorld(idea: Idea, seed: string): GameV3 {
+  if (idea.themeId !== 'forest' || idea.goal === 'rescue') throw Error('GEN_INVALID')
+  const { map, point } = forest(seed)
+  const find = idea.goal === 'find'
+  const start = point(0, 0)
+  const positions = find
+    ? [point(-7, 0), point(-7, -7), point(7, -7)]
+    : [point(-7, 7), point(-7, -7), point(7, 7)]
+  const objects = positions.map((pos, i) => ({
+    ...pos, id: `part-${i}`, kind: find ? 'item' : 'resource', label: find ? 'Искра' : 'Ветка',
+  }))
+  const objectIds = objects.map((o) => o.id)
+  const talk: WorldQuest = {
+    type: 'talk', npcId: 'owl', star: 1, text: 'Поговори с совой',
+    hint: 'Подойди к сове у тропинки и нажми «Действие».',
+  }
+  const collect: WorldQuest = {
+    type: 'collect', objectIds, star: 1, text: find ? 'Собери три искры' : 'Собери три ветки',
+    hint: 'Ищи сияние на тропинках. Перейди ручей по мосту.',
+  }
+  const build: WorldQuest = {
+    type: 'build', placeIds: ['beacon'], needs: objectIds.map((objectId) => ({ objectId, count: 1 })),
+    star: 1, text: find ? 'Верни свет фонарю' : 'Построй лесной маяк',
+    hint: 'Встань рядом с основанием и нажми «Действие».',
+  }
+  const game = GameV3Schema.parse({
+    schemaVersion: 3, idea, art: 'forest', map, start, hero: start,
+    title: find ? 'Лес потерянных искр' : 'Маяк на опушке',
+    intro: `${idea.heroName} выходит на поляну. Задача: ${idea.mission}`,
+    winText: find ? 'Фонарь снова сияет! Теперь светлячки найдут путь домой.' : 'Маяк зажёгся! Сова видит дорогу через лес.',
+    npcs: [{
+      ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up',
+      lines: [
+        `${idea.heroName}, как хорошо, что ты здесь!`,
+        find ? 'Ветер раскидал искры. Собери их и зажги фонарь за ручьём!' : 'Из этих веток получится отличный маяк. Основание за ручьём!',
+      ],
+    }],
+    objects: [...objects, { ...point(7, 0), id: 'beacon', kind: 'target', label: find ? 'Фонарь' : 'Маяк' }],
+    quests: find ? [talk, collect, build] : [collect, talk, build],
+  })
+  if (!canWin(game)) throw Error('GEN_INVALID')
+  return game
+}

@@ -1,0 +1,28 @@
+[
+  {
+    "schemaVersion": 3,
+    "idea": {"themeId":"forest","world":"Лес","hero":"fox","heroName":"Лисёнок","goal":"build","mission":"Зажечь маяк"},
+    "art": "forest",
+    "title": "Свет за ручьём",
+    "intro": "Помоги сове найти дорогу домой.",
+    "winText": "Маяк зажёгся!",
+    "map": {
+      "width": 24, "height": 24,
+      "tiles": "ggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggppppppppppppbpppppppppppggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwgggggggggggggggggggggggwggggggggggg"
+    },
+    "start": {"x":3,"y":3},
+    "hero": {"x":3,"y":3},
+    "npcs": [{"id":"owl","name":"Луна","facing":"down","x":10,"y":3,"lines":["Собери ветки для маяка!"]}],
+    "objects": [
+      {"id":"a","kind":"resource","label":"Ветка","x":3,"y":10},
+      {"id":"b","kind":"resource","label":"Ветка","x":10,"y":10},
+      {"id":"c","kind":"resource","label":"Ветка","x":17,"y":10},
+      {"id":"tower","kind":"target","label":"Маяк","x":17,"y":3}
+    ],
+    "quests": [
+      {"type":"talk","npcId":"owl","text":"Поговори с совой","hint":"На восток","star":1},
+      {"type":"collect","objectIds":["a","b","c"],"text":"Собери ветки","hint":"Ищи на юге","star":1},
+      {"type":"build","placeIds":["tower"],"needs":[{"objectId":"a","count":1},{"objectId":"b","count":1},{"objectId":"c","count":1}],"text":"Построй маяк","hint":"Иди к башне","star":1}
+    ]
+  }
+]
