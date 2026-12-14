@@ -87,8 +87,55 @@
   border-radius: 20px;
   box-shadow: 0 0 0 120vmax #12352466;
 }
+.forest-pattern h2 { margin: 0; font-size: 1.5rem; }
+.pattern-sequence {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pattern-sequence li {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--light, var(--leaf));
+  font-size: 1.35rem;
+}
+.pattern-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pattern-buttons .pattern-light {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 6px;
+  min-width: 48px;
+  background: var(--light, var(--leaf));
+  border-color: #476254;
+}
+.pattern-key { font-size: .75rem; margin-inline-start: auto; }
+.forest-pattern [data-color="amber"] { --light: #f9e3a9; }
+.forest-pattern [data-color="mint"] { --light: #d3ecbd; }
+.forest-pattern [data-color="sky"] { --light: #d0e8f6; }
+.forest-pattern [data-color="rose"] { --light: #f6d6e7; }
+.pattern-progress { min-height: 2lh; }
 @media (max-width: 440px) {
   .forest-tools button { font-size: .9rem; }
   .forest-hud small { font-size: .8rem; }
   .forest-game { gap: 6px; }
+  .pattern-buttons .pattern-light {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 6px;
+    min-height: 54px;
+    text-align: start;
+  }
+  .pattern-light span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
 }
