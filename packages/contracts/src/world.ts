@@ -13,6 +13,7 @@ export const worldThemes: readonly Theme[] = [
   { id: 'ocean', title: 'Океан', art: 'ocean', goals: [
     { id: 'rescue', label: 'Помочь китёнку' },
     { id: 'find', label: 'Найти жемчужину' },
+    { id: 'build', label: 'Собрать плот' },
   ] },
 ]
 

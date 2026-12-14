@@ -186,16 +186,35 @@ function oceanLayout(seed: string) {
     map: { width, height, tiles: tiles.join('') }, start,
     crossroads: point(across, 0), reef: point(across, -2),
     shallows: point(across + 3, down), facing: direction === 1 ? 'left' as const : 'right' as const,
+    raftSites: { planks: point(-2, 1), rope: point(across, -2), sail: point(across, down - 2),
+      launch: point(across, down + 4) },
   }
 }
 
 function oceanGame(idea: Idea, seed: string): GameV3 {
-  const { map, start, crossroads, reef, shallows, facing } = oceanLayout(seed)
+  const { map, start, crossroads, reef, shallows, facing, raftSites } = oceanLayout(seed)
   const world = {
     schemaVersion: 3 as const, idea, art: 'ocean' as const, start, hero: start, map,
     intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
   }
   const whale = { ...shallows, id: 'whale', name: ocean.name, facing }
+  if (idea.goal === 'build') {
+    const build = ocean.build
+    const materials = (['planks', 'rope', 'sail'] as const).map((part) => ({
+      ...raftSites[part], id: `raft-${part}`, kind: 'resource' as const, label: build.materials[part],
+    }))
+    const raft = { ...raftSites.launch, id: 'raft', kind: 'target' as const, label: build.place }
+    return {
+      ...world, title: build.title, winText: build.winText,
+      objects: [...materials, raft], npcs: [{ ...whale, lines: build.lines }],
+      quests: [
+        { type: 'collect', objectIds: materials.map((part) => part.id), star: 1, ...build.collect },
+        { type: 'build', placeIds: [raft.id],
+          needs: materials.map(({ id }) => ({ objectId: id, count: 1 })), star: 1, ...build.build },
+        { type: 'talk', npcId: whale.id, star: 1, ...build.talk },
+      ],
+    }
+  }
   if (idea.goal === 'find') {
     const find = ocean.find
     const pearl = { ...reef, id: 'pearl', kind: 'item' as const, label: find.item }
