@@ -3,6 +3,7 @@ import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
 import { initial, route, step, targets, type WorldAction, type WorldState } from '@iskra/engine'
 import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
+import { PatternChallenge } from './pattern'
 import { drawWorld } from './render'
 import './world.css'
 
@@ -54,11 +55,18 @@ export function WorldPlayer(props: Props) {
   const [state, dispatch] = useReducer((s: WorldState, a: WorldAction) => step(game, s, a), initial(game))
   const [panel, setPanel] = useState<'bag' | 'hint' | 'exit' | null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const actionButton = useRef<HTMLButtonElement>(null)
+  const previousPhase = useRef(state.phase)
   const timer = useRef<number | undefined>(undefined)
   const playing = state.phase === 'play' && panel !== 'exit'
   const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
   const quest = game.quests[state.questIndex]
   const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
+  useEffect(() => {
+    if (previousPhase.current === 'challenge' && playing)
+      actionButton.current?.focus({ preventScroll: true })
+    previousPhase.current = state.phase
+  }, [playing, state.phase])
   const stop = useCallback(() => {
     window.clearInterval(timer.current)
     timer.current = undefined
@@ -122,7 +130,7 @@ export function WorldPlayer(props: Props) {
           <small>{game.title} · v{props.revision} · {state.questIndex + 1} из {game.quests.length}</small>
           <Title>{quest.text}{quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}</Title>
         </div>
-        <strong><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
+        <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
       <div className="forest-map">
         <canvas ref={canvas} aria-label={`Карта: ${game.intro}`} />
@@ -148,7 +156,7 @@ export function WorldPlayer(props: Props) {
               </Button>
             )}
           </div>
-          <Button className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
+          <Button ref={actionButton} className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
             onClick={() => { stop(); dispatch({ type: 'interact' }) }}>
             Действие
           </Button>
@@ -158,6 +166,14 @@ export function WorldPlayer(props: Props) {
           <p aria-live="polite">{npc.lines[state.progress]}</p>
           <Button className="primary" onClick={() => dispatch({ type: 'choose', i: 0 })}>Дальше</Button>
         </section>}
+        {state.phase === 'challenge' && state.challenge && quest.type === 'pattern' && (
+          <PatternChallenge
+            quest={quest}
+            attempt={state.challenge}
+            onInput={(input) => dispatch({ type: 'challenge', input })}
+            onClose={() => dispatch({ type: 'close' })}
+          />
+        )}
         {state.phase === 'end' && <Victory {...props} reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
         {panel === 'exit' && <section className="forest-panel stack">
           <Title>Выйти из игры?</Title>

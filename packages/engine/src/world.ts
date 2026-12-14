@@ -1,13 +1,19 @@
 import { type Direction, type GameAction, type GameV3, isWalkable, type Point } from '@iskra/contracts'
 
+export type PatternState = {
+  readonly position: number
+  readonly mistake: boolean
+}
+
 export type WorldState = {
   readonly hero: Point & { facing: Direction }
-  readonly phase: 'play' | 'dialogue' | 'end'
+  readonly phase: 'play' | 'dialogue' | 'challenge' | 'end'
   readonly questIndex: number
   readonly progress: number
   readonly stars: number
   readonly inventory: readonly string[]
   readonly flags: Readonly<Record<string, boolean>>
+  readonly challenge?: PatternState
   readonly result?: 'win'
 }
 
@@ -15,6 +21,7 @@ export type WorldAction =
   | { type: 'move'; dir: Direction }
   | { type: 'interact' }
   | { type: 'choose'; i: number }
+  | { type: 'challenge'; input: number }
   | { type: 'close' }
   | { type: 'reset' }
 
@@ -61,6 +68,7 @@ function inRange(from: Point, target: Point & { kind?: string }) {
 
 // И подсказка, и проверка генератора ищут путь до места действия, не до клетки NPC.
 export function route(game: GameV3, state: WorldState): Direction[] | undefined {
+  if (state.phase === 'play' && game.quests[state.questIndex].type === 'pattern') return []
   const goals = targets(game, state)
   if (!goals.length) return
   const queue: Point[] = [state.hero]
@@ -102,11 +110,25 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     if (!npc) return state
     return progress === npc.lines.length ? finish(game, state) : { ...state, progress }
   }
+  if (state.phase === 'challenge') {
+    if (action.type === 'close') return { ...state, phase: 'play', challenge: undefined }
+    if (action.type !== 'challenge' || q.type !== 'pattern' || !state.challenge) return state
+    const { input } = action
+    if (!Number.isInteger(input) || input < 0 || input > 3) return state
+    if (input !== q.sequence[state.challenge.position])
+      return { ...state, challenge: { position: 0, mistake: true } }
+    const position = state.challenge.position + 1
+    return position === q.sequence.length
+      ? finish(game, { ...state, challenge: undefined })
+      : { ...state, challenge: { position, mistake: false } }
+  }
   if (action.type === 'move') {
     const hero = nextCell(game, state, state.hero, action.dir)
     return hero ? { ...state, hero } : state
   }
   if (action.type !== 'interact') return state
+  if (q.type === 'pattern')
+    return { ...state, phase: 'challenge', challenge: { position: 0, mistake: false } }
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
   if (q.type === 'talk') return { ...state, phase: 'dialogue' }
