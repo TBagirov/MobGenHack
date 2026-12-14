@@ -112,7 +112,7 @@ it('таймаут и неверный ответ не создают части
   expect((await request('generations', author, input())).statusCode).toBe(200)
 })
 
-it('разрешает в Океане доставку и поиск v3 и сохраняет прежние цели Книги', async () => {
+it('разрешает в Океане три цели v3 и сохраняет прежние цели Книги', async () => {
   const { login, request } = start()
   const author = await login()
   const parse = async (text: string) => (await request('ideas/parse', author, { text })).json().idea
@@ -128,8 +128,8 @@ it('разрешает в Океане доставку и поиск v3 и со
   expect(found.json().game).toMatchObject({ schemaVersion: 3, art: 'ocean', objects: [{ id: 'pearl' }] })
   const raft = { ...input(), idea: await parse('Кот строит плот в океане') }
   const result = await request('generations', author, { ...raft, format: 'world' })
-  expect(result.statusCode).toBe(400)
-  expect(result.json().code).toBe('INVALID')
+  expect(result.statusCode, result.body).toBe(200)
+  expect(result.json().game).toMatchObject({ schemaVersion: 3, art: 'ocean', idea: { goal: 'build' } })
   for (const data of [pearl, raft])
     expect((await request('generations', author, { ...data, requestId: randomUUID() })).json().game.schemaVersion).toBe(1)
 })
@@ -138,6 +138,9 @@ it('проверяет формат и достижимость победы д�
   const gen = createGenerator()
   const { login, request } = start(':memory:', gen)
   const author = await login()
+  const unavailable = await request('generations', author, { ...input(), format: 'world' })
+  expect(unavailable.statusCode).toBe(400)
+  expect(unavailable.json().code).toBe('INVALID')
   const data = {
     ...input(), format: 'world',
     idea: { ...idea, themeId: 'forest', world: 'Лес', goal: 'find', mission: 'Найти искры' },

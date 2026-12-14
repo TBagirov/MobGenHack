@@ -34,7 +34,8 @@ it('20 разных Лесов: смена цели сохраняет карт�
 
 const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }
 const pearlIdea: Idea = { ...oceanIdea, goal: 'find', mission: 'Найти жемчужину' }
-it('20 Океанов: обе цели проходимы, меняются маршрут и задания, острова сохраняются', () => {
+const raftIdea: Idea = { ...oceanIdea, goal: 'build', mission: 'Собрать плот' }
+it('20 Океанов: три цели проходимы, меняются маршрут и задания, острова сохраняются', () => {
   const maps = new Set<string>()
   const patterns = new Set<string>()
   for (let i = 0; i < 20; i++) {
@@ -43,7 +44,15 @@ it('20 Океанов: обе цели проходимы, меняются ма
     expect(buildWorld(oceanIdea, seed)).toEqual(game)
     const { map, start } = game
     const pearl = GameV3Schema.parse(buildWorld(pearlIdea, seed))
+    const raft = buildWorld(raftIdea, seed)
     expect(buildWorld(pearlIdea, seed)).toEqual(pearl)
+    expect(buildWorld(raftIdea, seed)).toEqual(raft)
+    expect(raft).toMatchObject({ map, start, hero: game.hero })
+    expect(raft.npcs[0]).toMatchObject({ id: 'whale', x: game.npcs[0].x, y: game.npcs[0].y })
+    expect(raft.quests.map(q => q.type)).toEqual(['collect', 'build', 'talk'])
+    const launch = raft.objects.find(o => o.kind === 'target')
+    if (!launch) throw Error('Нет места сборки')
+    expect(map.tiles[launch.y * map.width + launch.x]).toBe('w')
     expect(pearl.map).toEqual(map)
     expect(pearl.start).toEqual(start)
     expect(pearl.hero).toEqual(game.hero)
@@ -75,12 +84,14 @@ it('20 Океанов: обе цели проходимы, меняются ма
     expect(reachable(isolated, shell).has(`${whale.x},${whale.y}`)).toBe(false)
     expect(canWin({ ...game, map: isolated })).toBe(false)
     expect(canWin({ ...pearl, map: isolated })).toBe(false)
+    expect(canWin({ ...raft, map: isolated })).toBe(false)
     expect(canWin(game)).toBe(true)
+    expect(canWin(raft)).toBe(true)
     maps.add(map.tiles)
   }
   expect(maps.size).toBe(20)
   expect(patterns.size).toBeGreaterThan(1)
-  expect(() => buildWorld({ ...oceanIdea, goal: 'build' }, 'test')).toThrow('GEN_INVALID')
+  expect(() => buildWorld({ ...raftIdea, themeId: 'space', world: 'Космос' }, 'test')).toThrow('GEN_INVALID')
 })
 
 it('жемчужина недоступна до диалога и узора, после сброса её нужно найти заново', () => {
