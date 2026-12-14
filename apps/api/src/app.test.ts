@@ -112,6 +112,25 @@ it('таймаут и неверный ответ не создают части
   expect((await request('generations', author, input())).statusCode).toBe(200)
 })
 
+it('разрешает в Океане только доставку v3 и сохраняет прежние цели Книги', async () => {
+  const { login, request } = start()
+  const author = await login()
+  const parse = async (text: string) => (await request('ideas/parse', author, { text })).json().idea
+  for (const text of ['Помочь китёнку', 'В океане кот помогает киту вернуться к стае']) {
+    const idea = await parse(text)
+    expect(idea).toMatchObject({ themeId: 'ocean', goal: 'rescue' })
+    const result = await request('generations', author, { ...input(), idea, format: 'world' })
+    expect(result.json().game).toMatchObject({ schemaVersion: 3, art: 'ocean', idea })
+  }
+  for (const text of ['Кот ищет жемчужину в океане', 'Кот строит плот в океане']) {
+    const data = { ...input(), idea: await parse(text) }
+    const result = await request('generations', author, { ...data, format: 'world' })
+    expect(result.statusCode).toBe(400)
+    expect(result.json().code).toBe('INVALID')
+    expect((await request('generations', author, data)).json().game.schemaVersion).toBe(1)
+  }
+})
+
 it('проверяет формат и достижимость победы до сохранения, включая повтор запроса', async () => {
   const gen = createGenerator()
   const { login, request } = start(':memory:', gen)

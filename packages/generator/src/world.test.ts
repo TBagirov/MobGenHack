@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { GameV3Schema, type Idea } from '@iskra/contracts'
+import { GameV3Schema, type Idea, isWalkable, reachable } from '@iskra/contracts'
 import { initial, route, step } from '@iskra/engine'
 import legacyWorlds from '../../../spec/worlds.json'
 import { buildWorld, canWin } from './world'
@@ -22,6 +22,7 @@ it('20 разных Лесов: смена цели сохраняет карт�
     expect(rescue.map).toEqual(find.map)
     expect(rescue.start).toEqual(find.start)
     expect(find.quests.map((q) => q.type)).toEqual(['talk', 'collect', 'build'])
+    expect(canWin(find)).toBe(true)
     expect(build.quests.map((q) => q.type)).toEqual(['collect', 'pattern', 'build'])
     expect(canWin(build)).toBe(true)
     expect(rescue.quests.map((q) => q.type)).toEqual(['collect', 'deliver', 'talk'])
@@ -31,8 +32,41 @@ it('20 разных Лесов: смена цели сохраняет карт�
   expect(maps.size).toBe(20)
 })
 
-it('доставка требует нужный предмет и соседнюю клетку, начисляет одну звезду', () => {
-  const game = buildWorld(rescueIdea, 'delivery')
+const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }
+it('20 Океанов: три связанных острова, глубокая вода и проходимая доставка', () => {
+  const maps = new Set<string>()
+  for (let i = 0; i < 20; i++) {
+    const seed = `seed-${i}`
+    const game = GameV3Schema.parse(buildWorld(oceanIdea, seed))
+    expect(buildWorld(oceanIdea, seed)).toEqual(game)
+    const { map, start } = game
+    expect(map).toMatchObject({ width: 48, height: 48 })
+    for (let y = 0; y < map.height; y++) {
+      expect(map.tiles[y * map.width]).toBe('w')
+      expect(map.tiles[(y + 1) * map.width - 1]).toBe('w')
+    }
+    expect(game.art).toBe('ocean')
+    expect(game.quests.map(q => q.type)).toEqual(['collect', 'deliver', 'talk'])
+    expect(game.objects[0].label).toBe('Ракушка')
+    expect(game.npcs[0].id).toBe('whale')
+    expect(reachable(map, start).size).toBe([...map.tiles].filter(isWalkable).length)
+    const isolated = { ...map, tiles: map.tiles.replaceAll('b', 'w') }
+    const fromStart = reachable(isolated, start)
+    const shell = game.objects[0]
+    const whale = game.npcs[0]
+    expect(fromStart.has(`${shell.x},${shell.y}`)).toBe(false)
+    expect(fromStart.has(`${whale.x},${whale.y}`)).toBe(false)
+    expect(reachable(isolated, shell).has(`${whale.x},${whale.y}`)).toBe(false)
+    expect(canWin({ ...game, map: isolated })).toBe(false)
+    expect(canWin(game)).toBe(true)
+    maps.add(map.tiles)
+  }
+  expect(maps.size).toBe(20)
+  expect(() => buildWorld({ ...oceanIdea, goal: 'find' }, 'test')).toThrow('GEN_INVALID')
+})
+
+it.each([rescueIdea, oceanIdea])('$world: доставка требует нужный предмет и соседнюю клетку, начисляет одну звезду', (request) => {
+  const game = buildWorld(request, 'delivery')
   const [collect, delivery] = game.quests
   if (collect.type !== 'collect' || delivery.type !== 'deliver') throw Error('Нет цепочки доставки')
   let state = initial(game)
@@ -47,8 +81,8 @@ it('доставка требует нужный предмет и соседн�
   expect(step(game, state, { type: 'interact' })).toBe(state)
   walkToGoal()
   for (const inventory of [[], ['другой-предмет']]) {
-    const withoutLantern = { ...state, inventory }
-    expect(step(game, withoutLantern, { type: 'interact' })).toBe(withoutLantern)
+    const withoutItem = { ...state, inventory }
+    expect(step(game, withoutItem, { type: 'interact' })).toBe(withoutItem)
   }
   state = step(game, state, { type: 'interact' })
   expect(state).toMatchObject({ questIndex: 2, stars: 2, inventory: [], phase: 'play' })

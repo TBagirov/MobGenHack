@@ -1,6 +1,24 @@
 import { z } from 'zod'
 import type { Point, WorldMap } from '../../../spec/v3'
+import type { Idea, Theme } from '../../../spec/v1'
 import { IdeaSchema, art, text } from './idea'
+
+// Доступные маршруты v3. Каталог «Книги» содержит также цели без игровой карты.
+export const worldThemes: readonly Theme[] = [
+  { id: 'forest', title: 'Лес', art: 'forest', goals: [
+    { id: 'find', label: 'Найти искры' },
+    { id: 'build', label: 'Зажечь маяк' },
+    { id: 'rescue', label: 'Помочь совёнку вернуться в гнездо' },
+  ] },
+  { id: 'ocean', title: 'Океан', art: 'ocean', goals: [
+    { id: 'rescue', label: 'Помочь китёнку' },
+  ] },
+]
+
+export function supportsWorld({ themeId, goal }: Idea) {
+  return worldThemes.some((theme) => theme.id === themeId && theme.goals.some((g) => g.id === goal))
+}
+
 const direction = z.enum(['up', 'down', 'left', 'right'])
 const worldPoint = z.strictObject({ x: z.int().nonnegative(), y: z.int().nonnegative() })
 export const WorldMapSchema = z.strictObject({
