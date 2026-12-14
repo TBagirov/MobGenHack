@@ -35,6 +35,7 @@ test('автор меняет игру, второй игрок открывае
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Создать игру')
   await play(page)
   await press(page, 'Изменить')
@@ -95,6 +96,7 @@ test('малый экран, клавиатура и свободный ввод
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
   if (process.env.ISKRA_SCREENSHOTS)
     await page.screenshot({ path: 'test-results/studio.png', fullPage: true })
+  await press(page, 'Старые игры')
   await press(page, 'Своя идея')
   await page.locator('textarea').fill('Кот ищет колокол в облаках')
   await press(page, 'Разобрать идею')
@@ -109,19 +111,21 @@ test('малый экран, клавиатура и свободный ввод
 test.describe('мобильная студия', () => {
   test.use({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true })
 
-  test('T09: готовый старт за одно касание после входа', async ({ page }) => {
+  test('T09: готовый старт Книги за одно касание после выбора режима', async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('input, textarea')).toHaveCount(0)
     await page.getByRole('button', { name: 'Войти', exact: true }).tap()
+    await page.getByRole('button', { name: 'Старые игры' }).tap()
     const start = page.getByRole('button', { name: 'Создать игру', exact: true })
     await expect(start).toBeInViewport({ ratio: 1 })
     await start.tap()
     await expect(page.getByText(/Шаг 1 из 3/)).toBeVisible()
   })
 
-  test('T09: мир, герой, цель и первая сцена за четыре касания после входа', async ({ page }) => {
+  test('T09: мир, герой, цель и первая сцена за четыре касания в Книге', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Войти', exact: true }).tap()
+    await page.getByRole('button', { name: 'Старые игры' }).tap()
     for (const [group, choice] of [
       ['Где?', 'Океан'],
       ['Кто?', 'Сова'],
@@ -148,6 +152,11 @@ test.describe('мобильная студия', () => {
     await expect(start).toBeFocused()
     await expect(start).toHaveCSS('outline-style', 'solid')
     await expect(start).toHaveCSS('transition-duration', '0s')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'Старые игры' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Shift+Tab')
+    await expect(start).toBeFocused()
 
     for (const [width, height] of [
       [320, 740],
@@ -177,6 +186,7 @@ test.describe('мобильная студия', () => {
   test('свой герой сохраняет имя и получает нейтральную иллюстрацию', async ({ page }) => {
     await page.goto('/')
     await press(page, 'Войти')
+    await press(page, 'Старые игры')
     await press(page, 'Своя идея')
     await page
       .getByRole('textbox', { name: 'Расскажи о приключении' })
@@ -193,6 +203,7 @@ test.describe('мобильная студия', () => {
 test('ошибка генератора сохраняет поля, кнопка повтора восстанавливает путь', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Космос')
   await page.route(
     '**/api/v1/generations',
@@ -213,6 +224,7 @@ test('ошибка генератора сохраняет поля, кнопк�
 test('поисковая сцена: подсказка, пропуск без звезды и повторный клик', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Создать игру')
   await expect(page.locator('.search-scene')).toBeVisible()
   await expect(page.getByText('Найдено 0 из 3')).toBeVisible()
@@ -238,6 +250,7 @@ test('поисковая сцена на 320 px: цели ≥48 px, без пе�
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Создать игру')
   const scene = page.locator('.search-scene')
   await expect(scene).toBeVisible()
@@ -282,6 +295,7 @@ test('передача: автор создаёт игру с поиском, п
   const b = await browser.newPage({ baseURL, viewport: { width: 360, height: 800 } })
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Создать игру') // дефолт = лес/совёнок, поисковая сцена
   await play(page)
   await press(page, 'Изменить')
@@ -325,6 +339,7 @@ test('сборка мостика: клик, drag мышью, клавиатур
   await page.setViewportSize({ width: 320, height: 800 })
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Построить мостик')
   await press(page, 'Создать игру')
   await expect(page.locator('.build-scene')).toBeVisible()
@@ -393,6 +408,7 @@ test('сборка мостика: клик, drag мышью, клавиатур
 test('старая игра с выбором (v1) проходит отдельно', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Найти волшебный орех')
   await press(page, 'Создать игру')
   await expect(page.getByText('Найдено', { exact: false })).toHaveCount(0)
@@ -402,6 +418,7 @@ test('старая игра с выбором (v1) проходит отдель
 test('сборка мостика: пропуск без звезды', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Построить мостик')
   await press(page, 'Создать игру')
   await expect(page.locator('.build-scene')).toBeVisible()
@@ -445,6 +462,7 @@ async function collectSceneTexts(p: Page) {
 test('T08 через Studio: смена только мира удерживает миссию и меняет сцены', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Своя идея')
   await page.locator('textarea').fill('Кот ищет жемчужину в океане')
   await press(page, 'Разобрать идею')
@@ -478,6 +496,7 @@ test('T08 через Studio: смена только мира удерживае
 test('T08 через Studio: собственный мир и предмет видны в игре и итоге', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Своя идея')
   await page.locator('textarea').fill('В мастерской облаков найти звёздный ключ')
   await press(page, 'Разобрать идею')
@@ -495,6 +514,7 @@ test('T08 через Studio: собственный мир и предмет в�
 test('T19: пятая тема из JSON появляется без правок UI и публикуется', async ({ page }) => {
   await page.goto('/')
   await press(page, 'Войти')
+  await press(page, 'Старые игры')
   await press(page, 'Мастерская')
   await expect(page.getByRole('button', { name: 'Найти потерянную шестерёнку' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Починить заевшую дверцу' })).toBeVisible()

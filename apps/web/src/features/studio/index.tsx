@@ -5,14 +5,25 @@ import type { StudioProps, Idea, Theme, GenerationRequest } from '@iskra/contrac
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
+import './studio.css'
 
 function pickTheme(theme: Theme): Pick<Idea, 'themeId' | 'goal' | 'world' | 'mission'> {
   const first = theme.goals[0]
   return { themeId: theme.id, world: theme.title, goal: first.id, mission: first.label }
 }
 const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: BookOpen }
-export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
-  const { themes, heroes } = catalog
+const forestGoals: Theme['goals'] = [
+  { id: 'find', label: 'Найти искры' },
+  { id: 'build', label: 'Зажечь маяк' },
+]
+export function Studio({ catalog, api, base, initial, onReady, initialBook }: StudioProps & { initialBook?: boolean }) {
+  const { heroes } = catalog
+  const forest = catalog.themes.find((item) => item.id === 'forest')
+  const [bookMode, setBookMode] = useState(!forest || (base ? base.game.schemaVersion !== 3 : Boolean(initialBook)))
+  const themes: Theme[] = bookMode || !forest ? catalog.themes : [{
+    ...forest,
+    goals: forestGoals,
+  }]
   const [idea, setIdea] = useState<Idea>(
     base?.game.idea ??
       initial ?? { ...pickTheme(themes[0]), hero: heroes[0].id, heroName: heroes[0].label },
@@ -23,6 +34,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
   const [parsedText, setParsedText] = useState('')
   const [recording, setRecording] = useState(false)
   const dirty = text.trim() !== parsedText.trim() && Boolean(text.trim())
+  const needsBook = !bookMode && (idea.themeId !== 'forest' || idea.goal === 'rescue')
   const [review, setReview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -54,9 +66,15 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
         }
       } else {
         const data: GenerationRequest =
-          pending.current?.mode === mode
+          pending.current?.mode === mode && pending.current?.format === (bookMode ? undefined : 'world')
             ? pending.current
-            : { idea, baseVersionId: base?.versionId, requestId: crypto.randomUUID(), mode }
+            : {
+                idea,
+                baseVersionId: base?.versionId,
+                requestId: crypto.randomUUID(),
+                mode,
+                ...(bookMode ? {} : { format: 'world' }),
+              }
         pending.current = data
         const draft = await api.generate(data, controller.signal)
         if (!controller.signal.aborted) onReady(draft)
@@ -73,7 +91,8 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
   const start = !dirty && (
     <div className="studio-actions stack">
       <ErrorNote error={error} />
-      <Button className="primary create" onClick={() => run('auto')}>
+      {needsBook && <p>Пока в Лесу можно искать искры и строить маяк. {base ? 'Выбери цель Леса.' : 'Эта идея доступна в «Книге».'}</p>}
+      <Button className="primary create" disabled={needsBook} onClick={() => run('auto')}>
         <Sparkles />
         {busy
           ? 'Придумываем…'
@@ -100,7 +119,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
     </div>
   )
   return (
-    <div className="book studio">
+    <div className={`book studio ${bookMode ? 'studio-book-mode' : 'studio-world-mode'}`}>
       <div className="art">
         <Illustration hero={idea.hero} heroName={idea.heroName} art={theme?.art ?? 'book'} />
       </div>
@@ -114,6 +133,26 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
             <fieldset disabled={busy || recording}>{start}</fieldset>
             {progress}
           </div>
+        )}
+        {forest && !base && (
+          <Button
+            className="studio-mode-switch"
+            disabled={busy || recording}
+            onClick={() => {
+              setBookMode(!bookMode)
+              setError('')
+              setFallback(false)
+              pending.current = null
+              if (!custom) {
+                const next = bookMode
+                  ? pickTheme({ ...forest, goals: forestGoals })
+                  : pickTheme(catalog.themes[0])
+                setIdea({ ...idea, ...next })
+              }
+            }}
+          >
+            {bookMode ? 'Миры' : 'Старые игры'}
+          </Button>
         )}
         {catalog.voiceEnabled && (
           <VoiceInput
@@ -197,7 +236,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
             </div>
           ) : (
             <>
-              <h2 id="studio-world">Где?</h2>
+              <h2 id="studio-world">{bookMode ? 'Где?' : 'Мир'}</h2>
               <fieldset className="worlds" aria-labelledby="studio-world">
                 {themes.map((t) => {
                   const Icon = icons[t.art]
@@ -225,7 +264,7 @@ export function Studio({ catalog, api, base, initial, onReady }: StudioProps) {
                   </Button>
                 ))}
               </fieldset>
-              <h2 id="studio-mission">Что сделать?</h2>
+              <h2 id="studio-mission">{bookMode ? 'Что сделать?' : 'Цель'}</h2>
               <fieldset className="stack" aria-labelledby="studio-mission">
                 {theme?.goals.map((g) => (
                   <Button

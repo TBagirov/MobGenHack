@@ -4,7 +4,8 @@
   "type": "module",
   "version": "0.1.0",
   "dependencies": {
-    "@iskra/contracts": "*"
+    "@iskra/contracts": "*",
+    "@iskra/engine": "*"
   },
   "exports": "./src/index.ts"
 }

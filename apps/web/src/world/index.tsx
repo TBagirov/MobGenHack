@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
+import { initial, route, step, targets, type WorldAction, type WorldState } from '@iskra/engine'
+import { Button, ErrorNote, Title } from '../ui'
+import { message } from '../api/client'
+import { drawWorld } from './render'
+import './world.css'
+
+const arrows = { up: '↑', left: '←', down: '↓', right: '→' }
+const labels = { up: 'Вверх', left: 'Влево', down: 'Вниз', right: 'Вправо' }
+const keys: Record<string, Direction> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
+}
+type Props = PlayerProps & { game: GameV3 }
+
+function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit, reset }: Props & { reset: () => void }) {
+  const [status, setStatus] = useState<'ready' | 'confirm' | 'pending' | 'done'>('ready')
+  const [error, setError] = useState('')
+  async function publish() {
+    if (!onPublish) return
+    setStatus('pending')
+    setError('')
+    try {
+      await onPublish()
+      setStatus('done')
+    } catch (e) {
+      setError(message(e))
+      setStatus('confirm')
+    }
+  }
+  return (
+    <section className="forest-panel stack">
+      <Title>Победа!</Title>
+      <p>{game.winText}</p>
+      {status === 'ready' ? <>
+        {onPublish && <Button className="primary" onClick={() => setStatus('confirm')}>Опубликовать</Button>}
+        {onEdit && <Button onClick={onEdit}>Изменить</Button>}
+        {onRemix && <Button onClick={onRemix}>Сделать свою версию</Button>}
+        <Button onClick={reset}>Сыграть ещё</Button>
+      </> : status === 'done' ? <p role="status">Игра в ленте! Версия {revision}</p> : <>
+        <p>Другие увидят игру «{game.title}» и твой ник «{nickname}».</p>
+        <ErrorNote error={error} />
+        <Button className="primary" disabled={status === 'pending'} onClick={publish}>Подтвердить публикацию</Button>
+        <Button disabled={status === 'pending'} onClick={() => setStatus('ready')}>Отменить</Button>
+      </>}
+      {status !== 'pending' && <Button onClick={onExit}>Открыть ленту</Button>}
+    </section>
+  )
+}
+
+export function WorldPlayer(props: Props) {
+  const { game, onExit } = props
+  const [state, dispatch] = useReducer((s: WorldState, a: WorldAction) => step(game, s, a), initial(game))
+  const [panel, setPanel] = useState<'bag' | 'hint' | 'exit' | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const playing = state.phase === 'play' && panel !== 'exit'
+  const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
+  const quest = game.quests[state.questIndex]
+  const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
+  const stop = useCallback(() => {
+    window.clearInterval(timer.current)
+    timer.current = undefined
+  }, [])
+  const walk = useCallback((dir: Direction) => {
+    stop()
+    const move = () => dispatch({ type: 'move', dir })
+    move()
+    timer.current = window.setInterval(move, 160)
+  }, [stop])
+  useEffect(() => {
+    const view = canvas.current
+    if (!view) return
+    const ids = targets(game, state).map((o) => o.id)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let frame = 0
+    function paint(time: number) {
+      if (view) drawWorld(view, game, state, reduced ? 0 : time, ids)
+      frame = requestAnimationFrame(paint)
+    }
+    frame = requestAnimationFrame(paint)
+    return () => cancelAnimationFrame(frame)
+  }, [game, state])
+  useEffect(() => {
+    function keydown(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey) return
+      if (event.key === 'Escape') {
+        setPanel(null)
+        dispatch({ type: 'close' })
+        return
+      }
+      if (!playing || document.hidden) return
+      const dir = keys[event.code]
+      if (dir) {
+        event.preventDefault()
+        if (!event.repeat) walk(dir)
+      } else if (event.code === 'KeyE' || (event.code === 'Space' && !(event.target instanceof HTMLButtonElement))) {
+        event.preventDefault()
+        if (!event.repeat) dispatch({ type: 'interact' })
+      }
+    }
+    function release(event: KeyboardEvent) {
+      if (keys[event.code]) stop()
+    }
+    window.addEventListener('keydown', keydown)
+    window.addEventListener('keyup', release)
+    window.addEventListener('blur', stop)
+    document.addEventListener('visibilitychange', stop)
+    return () => {
+      stop()
+      window.removeEventListener('keydown', keydown)
+      window.removeEventListener('keyup', release)
+      window.removeEventListener('blur', stop)
+      document.removeEventListener('visibilitychange', stop)
+    }
+  }, [playing, stop, walk])
+  return (
+    <section className="forest-game">
+      <div className="forest-hud">
+        <div>
+          <small>{game.title} · v{props.revision} · {state.questIndex + 1} из {game.quests.length}</small>
+          <Title>{quest.text}{quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}</Title>
+        </div>
+        <strong><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
+      </div>
+      <div className="forest-map">
+        <canvas ref={canvas} aria-label={`Карта: ${game.intro}`} />
+        {playing && <>
+          <div className="forest-guide" role="status">
+            {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
+            {panel === 'hint' && <div>{quest.hint}</div>}
+            {path?.length ? `${arrows[path[0]]} До цели: ${path.length}` : 'Цель рядом · Действие'}
+          </div>
+          <div className="forest-pad">
+            {(['up', 'left', 'down', 'right'] as const).map((dir) =>
+              <Button key={dir} aria-label={labels[dir]}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  walk(dir)
+                }}
+                onLostPointerCapture={stop}
+                onPointerUp={stop}
+                onPointerCancel={stop}
+                onClick={(e) => { if (!e.detail) dispatch({ type: 'move', dir }) }}>
+                {arrows[dir]}
+              </Button>
+            )}
+          </div>
+          <Button className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
+            onClick={() => { stop(); dispatch({ type: 'interact' }) }}>
+            Действие
+          </Button>
+        </>}
+        {state.phase === 'dialogue' && npc && <section className="forest-panel stack">
+          <Title>{npc.name}</Title>
+          <p aria-live="polite">{npc.lines[state.progress]}</p>
+          <Button className="primary" onClick={() => dispatch({ type: 'choose', i: 0 })}>Дальше</Button>
+        </section>}
+        {state.phase === 'end' && <Victory {...props} reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
+        {panel === 'exit' && <section className="forest-panel stack">
+          <Title>Выйти из игры?</Title>
+          <p>При следующем запуске путь начнётся заново.</p>
+          <Button className="primary" onClick={() => setPanel(null)}>Продолжить</Button>
+          <Button onClick={onExit}>Выйти в ленту</Button>
+        </section>}
+      </div>
+      {playing && <div className="forest-tools">
+        <Button aria-pressed={panel === 'bag'} onClick={() => setPanel(panel === 'bag' ? null : 'bag')}>Рюкзак · {state.inventory.length}</Button>
+        <Button aria-pressed={panel === 'hint'} onClick={() => setPanel(panel === 'hint' ? null : 'hint')}>Подсказка</Button>
+        <Button onClick={() => setPanel('exit')}>Выйти</Button>
+      </div>}
+    </section>
+  )
+}
