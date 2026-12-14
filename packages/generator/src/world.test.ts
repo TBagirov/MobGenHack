@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import type { Idea } from '@iskra/contracts'
+import { GameV3Schema, type Idea } from '@iskra/contracts'
 import { initial, route, step } from '@iskra/engine'
-import { buildWorld } from './world'
+import legacyWorlds from '../../../spec/worlds.json'
+import { buildWorld, canWin } from './world'
 
 const idea: Idea = {
   themeId: 'forest', world: 'Лес', hero: 'fox', heroName: 'Лисёнок',
@@ -17,10 +18,54 @@ it('20 разных Лесов: смена цели сохраняет карт�
     expect(build.map).toEqual(find.map)
     expect(build.start).toEqual(find.start)
     expect(find.quests.map((q) => q.type)).toEqual(['talk', 'collect', 'build'])
-    expect(build.quests.map((q) => q.type)).toEqual(['collect', 'talk', 'build'])
+    expect(build.quests.map((q) => q.type)).toEqual(['collect', 'pattern', 'build'])
+    expect(canWin(build)).toBe(true)
     maps.add(find.map.tiles)
   }
   expect(maps.size).toBe(20)
+})
+
+it('узор блокирует перемещение, сбрасывает только позицию и даёт одну звезду', () => {
+  const game = buildWorld({ ...idea, goal: 'build', mission: 'Зажечь маяк' }, 'pattern')
+  const quest = game.quests[1]
+  if (quest.type !== 'pattern') throw Error('Нет узора')
+  let state = initial(game)
+  for (let i = 0; i < 3; i++) {
+    const path = route(game, state)
+    if (!path) throw Error('Предмет недоступен')
+    for (const dir of path) state = step(game, state, { type: 'move', dir })
+    state = step(game, state, { type: 'interact' })
+  }
+  const collected = state
+  expect(collected.inventory).toHaveLength(3)
+  expect(route(game, collected)).toEqual([])
+  expect(step(game, collected, { type: 'challenge', input: quest.sequence[0] })).toBe(collected)
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({ phase: 'challenge', stars: 1 })
+  expect(step(game, state, { type: 'move', dir: 'up' })).toBe(state)
+  expect(step(game, state, { type: 'challenge', input: -1 })).toBe(state)
+  state = step(game, state, { type: 'challenge', input: quest.sequence[0] })
+  expect(state.challenge).toEqual({ position: 1, mistake: false })
+  state = step(game, state, { type: 'challenge', input: (quest.sequence[1] + 1) % 4 })
+  expect(state.challenge).toEqual({ position: 0, mistake: true })
+  expect(state.inventory).toBe(collected.inventory)
+  expect(state.flags).toBe(collected.flags)
+  expect(state.stars).toBe(1)
+  const closed = step(game, state, { type: 'close' })
+  expect(closed).toMatchObject({ phase: 'play', questIndex: 1, stars: 1 })
+  expect(closed.inventory).toBe(collected.inventory)
+  state = step(game, closed, { type: 'interact' })
+  for (const input of quest.sequence) state = step(game, state, { type: 'challenge', input })
+  expect(state).toMatchObject({ phase: 'play', questIndex: 2, stars: 2, progress: 0 })
+  expect(state.challenge).toBeUndefined()
+  expect(state.inventory).toBe(collected.inventory)
+  expect(step(game, state, { type: 'challenge', input: quest.sequence.at(-1) ?? 0 })).toBe(state)
+})
+
+it('снимок Леса из прежней сборки по-прежнему доводит автопилот до победы', () => {
+  const legacy = GameV3Schema.parse(legacyWorlds[0])
+  expect(legacy.quests.map((quest) => quest.type)).not.toContain('pattern')
+  expect(canWin(legacy)).toBe(true)
 })
 
 it('ходы игрока: препятствие, диалог, три разных находки, трата и единственная победа', () => {
