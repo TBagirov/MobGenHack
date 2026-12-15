@@ -95,6 +95,7 @@ export const BookSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, G
 export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema, GameV3Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
+  edit: z.literal('addCache').optional(),
   baseVersionId: id.optional(),
   requestId: id,
   mode: z.enum(['auto', 'rules']),

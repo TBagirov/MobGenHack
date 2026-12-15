@@ -71,6 +71,16 @@
   color: #16392f;
 }
 .forest-action svg { width: 44px; height: 44px; }
+.voyage-prize { align-self: center; margin-inline: auto; }
+.voyage-return {
+  position: absolute;
+  right: 9px;
+  bottom: 98px;
+  min-height: 48px;
+  padding-inline: 8px;
+  font-size: .9rem;
+  background: var(--paper);
+}
 .forest-action.near {
   background: #ffd04f;
   box-shadow: 0 3px #224936, 0 0 0 4px white;

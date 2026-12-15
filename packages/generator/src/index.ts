@@ -14,6 +14,7 @@ import { freePlan } from './free'
 import { parseIdea } from './parse'
 import { buildWorld } from './world'
 export { buildWorld, canWin } from './world'
+export { addCache } from './cache'
 export { heroes } from './parse'
 export function loadThemes(dir: URL) {
   const packs = readdirSync(dir)
@@ -100,9 +101,9 @@ export function createGenerator(config: Provider = { provider: 'rules' }): Gener
         goals: plans.map(({ id, label }) => ({ id, label })),
       })),
     parse: (text) => parseIdea(text, packs),
-    async build(idea, mode, seed, signal, format) {
+    async build(idea, mode, seed, signal, format, baseMap) {
       signal.throwIfAborted()
-      if (format === 'world') return { source: 'rules', game: buildWorld(idea, seed) }
+      if (format === 'world') return { source: 'rules', game: buildWorld(idea, seed, baseMap) }
       if (mode === 'auto' && model) {
         const art = packs.find((p) => p.id === idea.themeId)?.art ?? 'book'
         const story = await model(idea, signal)

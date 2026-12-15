@@ -1,33 +1,8 @@
-import type { GameV3 } from '@iskra/contracts'
+import type { GameV3, Point } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
-import { paintOceanTile, paintPearl, paintRaftObject, paintShell, paintWhale } from './ocean'
+import { paintDeck, paintLanding, paintOceanTile, paintPearl, paintRaftObject, paintShell, paintWhale } from './ocean'
 
-const TILE = 16
-const COLORS = {
-  grass: '#6f9d55',
-  grassLight: '#86ad61',
-  grassDark: '#527b48',
-  path: '#c4a36a',
-  pathLight: '#dfc486',
-  water: '#4e9eaa',
-  waterLight: '#81c9c4',
-  wood: '#805437',
-  woodLight: '#bb8750',
-  leaf: '#356d4b',
-  leafLight: '#548c55',
-  stone: '#8b9690',
-  stoneLight: '#c1c6ad',
-  cream: '#fff0bd',
-  ink: '#293d36',
-  gold: '#ffd66e',
-} as const
-
-type Point = { x: number; y: number }
-
-function box(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void {
-  ctx.fillStyle = color
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h))
-}
+import { box, COLORS, paintCharacter, TILE } from './sprites'
 
 function tileAt(game: GameV3, x: number, y: number): string {
   if (x < 0 || y < 0 || x >= game.map.width || y >= game.map.height) return 'g'
@@ -102,7 +77,20 @@ function paintObject(ctx: CanvasRenderingContext2D, kind: string, x: number, y: 
     box(ctx, '#70492e', px + 4, py + 9, 8, 4)
     box(ctx, '#a86d3e', px + 3, py + 7, 9, 4)
     box(ctx, '#d39a55', px + 6, py + 6, 5, 3)
-  } else if (kind === 'target' || kind === 'gate') {
+  } else if (kind === 'gate' || kind === 'open') {
+    for (const y of [0, 13]) box(ctx, COLORS.ink, px + 6, py + y, 4, 3)
+    if (kind === 'gate') {
+      box(ctx, COLORS.ink, px + 6, py + 2, 4, 12)
+      for (const y of [3, 7, 11]) box(ctx, '#f08052', px + 7, py + y, 2, 2)
+    } else {
+      box(ctx, COLORS.gold, px, py + 7, 16, 2)
+    }
+  } else if (kind === 'nest') {
+    box(ctx, COLORS.wood, px + 1, py + 6, 14, 6)
+    box(ctx, COLORS.woodLight, px + 3, py + 9, 10, 5)
+    box(ctx, COLORS.cream, px + 4, py + 5, 8, 3)
+    box(ctx, COLORS.gold, px + 11, py + 4, 3, 2)
+  } else if (kind === 'target') {
     box(ctx, '#6d4933', px + 4, py + 7, 8, 8)
     box(ctx, '#ba7950', px + 5, py + 8, 6, 6)
     box(ctx, '#f6d67a', px + 7, py + 9, 2, 3)
@@ -117,58 +105,6 @@ function paintObject(ctx: CanvasRenderingContext2D, kind: string, x: number, y: 
     box(ctx, '#78593d', px + 5, py + 8, 6, 5)
     box(ctx, '#e3c88a', px + 6, py + 6, 4, 4)
   }
-}
-
-function paintCharacter(ctx: CanvasRenderingContext2D, hero: string, facing: string, x: number, y: number, frame: number, npc = false, onSand = false): void {
-  const px = x * TILE
-  const py = y * TILE
-  box(ctx, 'rgba(31, 55, 42, 0.25)', px + 3, py + 13, 10, 2)
-  const bob = frame ? 1 : 0
-  const body = npc ? '#b97955' : hero === 'fox' ? '#e9894e' : hero === 'owl' ? '#a97949' : hero === 'robot' ? '#8bb7ad' : '#d6a77a'
-  const head = hero === 'fox' && !npc ? '#ed9853' : body
-  if (onSand) {
-    // Светлый мех кота и лисёнка на песке отделяем от тропы контуром.
-    box(ctx, COLORS.ink, px + 3, py + 2 - bob, 10, 13)
-    if (hero === 'cat' || hero === 'fox') {
-      box(ctx, COLORS.ink, px + 2, py - bob, 5, 6)
-      box(ctx, COLORS.ink, px + 9, py - bob, 5, 6)
-    }
-  }
-  box(ctx, body, px + 4, py + 8 - bob, 8, 6)
-  box(ctx, head, px + 4, py + 3 - bob, 8, 7)
-  if (hero === 'fox' && !npc) {
-    box(ctx, head, px + 3, py + 1 - bob, 3, 5)
-    box(ctx, head, px + 10, py + 1 - bob, 3, 5)
-    box(ctx, '#663f37', px + 4, py + 2 - bob, 2, 2)
-    box(ctx, '#663f37', px + 10, py + 2 - bob, 2, 2)
-    box(ctx, '#477a56', px + 4, py + 8 - bob, 8, 2)
-  } else if (hero === 'owl' && !npc) {
-    box(ctx, '#d6b77a', px + 4, py + 4 - bob, 8, 5)
-    box(ctx, '#fff0bd', px + 5, py + 5 - bob, 2, 2)
-    box(ctx, '#fff0bd', px + 9, py + 5 - bob, 2, 2)
-  } else if (hero === 'robot' && !npc) {
-    box(ctx, '#d4e5d6', px + 5, py + 5 - bob, 6, 3)
-    box(ctx, '#477a72', px + 6, py + 6 - bob, 1, 1)
-    box(ctx, '#477a72', px + 9, py + 6 - bob, 1, 1)
-    box(ctx, '#668e83', px + 7, py + 1 - bob, 2, 2)
-  } else if (hero === 'cat' && !npc) {
-    box(ctx, head, px + 3, py + 1 - bob, 3, 4)
-    box(ctx, head, px + 10, py + 1 - bob, 3, 4)
-    box(ctx, '#f4e3bf', px + 5, py + 5 - bob, 1, 1)
-    box(ctx, '#f4e3bf', px + 10, py + 5 - bob, 1, 1)
-  }
-  const eyeY = (facing === 'up' ? 4 : 7) - bob
-  if (facing === 'left') {
-    box(ctx, '#3b3e34', px + 5, py + eyeY, 1, 1)
-  } else if (facing === 'right') {
-    box(ctx, '#3b3e34', px + 10, py + eyeY, 1, 1)
-  } else {
-    box(ctx, '#3b3e34', px + 6, py + eyeY, 1, 1)
-    box(ctx, '#3b3e34', px + 9, py + eyeY, 1, 1)
-  }
-  const step = frame ? 1 : 0
-  box(ctx, '#61483a', px + 4, py + 13 - step, 3, 2)
-  box(ctx, '#61483a', px + 9, py + 13 - (1 - step), 3, 2)
 }
 
 function nearestEdge(ctx: CanvasRenderingContext2D, hero: Point, targets: readonly Point[], left: number, top: number, cols: number, rows: number): void {
@@ -203,10 +139,14 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   }
   const context = canvas.getContext('2d')
   if (!context) return
-  context.setTransform(ratio * 3, 0, 0, ratio * 3, 0, 0)
+  const crossing = game.quests.some(q => q.type === 'voyage') ? game.map.crossing : undefined
+  // На узком экране у места сборки видны оба причала и сундук за водой.
+  const focus = crossing && state.questIndex > 0 ? crossing : undefined
+  const scale = focus ? Math.min(3, width / (10 * TILE)) : 3
+  context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
   context.imageSmoothingEnabled = false
-  const cols = width / 48
-  const rows = height / 48
+  const cols = width / (TILE * scale)
+  const rows = height / (TILE * scale)
   const prev = positions.get(canvas)
   const speed = prev && time ? Math.min(1, (time - prev.time) / 42) : 1
   const hero = { ...state.hero }
@@ -217,13 +157,17 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   positions.set(canvas, { ...hero, time })
   const maxLeft = Math.max(0, game.map.width - cols)
   const maxTop = Math.max(0, game.map.height - rows)
-  const left = Math.max(0, Math.min(maxLeft, hero.x + .5 - cols / 2))
+  const chest = focus && game.objects.find(o => o.id === 'chest')
+  const middle = focus && chest ? (focus.pier.x + chest.x) / 2 : hero.x
+  const offset = focus && Math.abs(hero.y - focus.pier.y) <= 2 && !state.raft
+    ? Math.max(-3, Math.min(3, middle - hero.x)) : 0
+  const left = Math.max(0, Math.min(maxLeft, hero.x + offset + .5 - cols / 2))
   const top = Math.max(0, Math.min(maxTop, hero.y + .5 - rows / 2))
   const firstX = Math.floor(left)
   const firstY = Math.floor(top)
   context.save()
   context.beginPath()
-  context.rect(0, 0, width / 3, height / 3)
+  context.rect(0, 0, width / scale, height / scale)
   context.clip()
   for (let row = 0; row <= Math.ceil(rows); row += 1) {
     for (let col = 0; col <= Math.ceil(cols); col += 1) {
@@ -233,9 +177,29 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
       else paintTile(context, tileAt(game, x, y), x - left, y - top, y * game.map.width + x, time)
     }
   }
+  if (crossing) paintLanding(context, crossing.landing.x - left, crossing.landing.y - top)
+  const trail = game.quests.find(q => q.type === 'trail')
+  const cache = game.quests.find(q => q.type === 'cache')
   for (const object of game.objects) {
+    if (crossing && object.id === 'raft' && state.raft) {
+      if (state.raft === 'landed') paintRaftObject(context, {
+        id: object.id, x: crossing.mooring.x - left, y: crossing.mooring.y - top,
+      }, { active: false, built: true })
+      continue
+    }
     const built = state.flags[object.id] === true
     const active = targets.includes(object.id)
+    if (cache && object.id === cache.targetId) {
+      if (!built) paintRaftObject(context, {
+        id: 'chest', x: object.x - left, y: object.y - top,
+      }, { active, built })
+      continue
+    }
+    if (trail && (object.id === trail.gateId || object.id === trail.targetId)) {
+      const kind = object.id === trail.targetId ? 'nest' : built ? 'open' : 'gate'
+      paintObject(context, kind, object.x - left, object.y - top, active, time)
+      continue
+    }
     if (game.art === 'ocean' && (!built || object.kind === 'target') &&
       paintRaftObject(context, { id: object.id, x: object.x - left, y: object.y - top }, { active, built }))
       continue
@@ -252,15 +216,23 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
     else paintObject(context, object.kind, object.x - left, object.y - top, active, time)
   }
   for (const npc of game.npcs) {
+    const companion = state.follower
+    if (companion && npc.id === companion.id) {
+      paintCharacter(context, 'owl', state.hero.facing, companion.x - left, companion.y - top, 0)
+      paintObject(context, 'sparkle', companion.x - left, companion.y - top - .8, true, time)
+      continue
+    }
     if (targets.includes(npc.id)) paintObject(context, 'sparkle', npc.x - left, npc.y - top - 1, true, time)
     if (game.art === 'ocean' && npc.id === 'whale')
       paintWhale(context, npc.x - left, npc.y - top, npc.facing === 'right', time)
     else paintCharacter(context, 'owl', npc.facing, npc.x - left, npc.y - top, Math.floor(time / 300) % 2, true)
   }
   const walking = Math.hypot(hero.x - state.hero.x, hero.y - state.hero.y) > .08 ? 1 : 0
-  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top, walking, false, game.art === 'ocean')
+  const sailing = state.raft === 'sailing'
+  if (sailing) paintDeck(context, hero.x - left, hero.y - top)
+  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top - (sailing ? .25 : 0), walking, false, game.art === 'ocean')
   if (targets.length) {
-    const points = [...game.objects, ...game.npcs].filter((object) => targets.includes(object.id) && state.flags[object.id] !== true)
+    const points = [...game.objects, ...game.npcs].filter(object => targets.includes(object.id))
     nearestEdge(context, hero, points, left, top, cols, rows)
   }
   context.restore()

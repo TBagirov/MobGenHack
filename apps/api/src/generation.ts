@@ -1,6 +1,5 @@
-import type { Draft, GenerationRequest, Generator } from '@iskra/contracts'
-import { GameSchema } from '@iskra/contracts'
-import { canWin } from '@iskra/generator'
+import { canAddCache, GameSchema, type Draft, type GameV3, type GenerationRequest, type Generator } from '@iskra/contracts'
+import { addCache, canWin } from '@iskra/generator'
 import { checkContent, Failure } from './policy'
 
 export async function generateChecked(
@@ -8,12 +7,15 @@ export async function generateChecked(
   input: GenerationRequest,
   gameId: string,
   timeout: number,
+  base?: GameV3,
 ): Promise<Pick<Draft, 'game' | 'source'>> {
+  if (input.edit && (!base || input.format !== 'world' || !canAddCache(base) ||
+    JSON.stringify(input.idea) !== JSON.stringify(base.idea))) throw new Failure(400, 'INVALID')
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    const result = await Promise.race([
-      generator.build(input.idea, input.mode, gameId, controller.signal, input.format),
+    const result = input.edit && base ? { game: addCache(base), source: 'rules' as const } : await Promise.race([
+      generator.build(input.idea, input.mode, gameId, controller.signal, input.format, base?.map),
       new Promise<never>((_, reject) =>
         controller.signal.addEventListener('abort', () => reject(new Failure(504, 'GEN_TIMEOUT')), {
           once: true,

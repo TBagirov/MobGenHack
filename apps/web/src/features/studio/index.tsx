@@ -1,8 +1,9 @@
 import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
 import { Feather, Sparkles, BookOpen } from 'lucide-react'
-import { extraGoals, supportsWorld, worldMission, worldThemes, type StudioProps, type Idea, type GenerationRequest } from '@iskra/contracts'
-import { BookCards, pickTheme, Preview, summary, WorldCards } from './cards'
+import { canAddCache, extraGoals, supportsWorld, worldThemes, type StudioProps, type Idea, type GenerationRequest } from '@iskra/contracts'
+import { CachePreview } from './cache-preview'
+import { BookCards, IdeaFields, pickTheme, Preview, summary, WorldCards } from './cards'
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
@@ -31,6 +32,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [fallback, setFallback] = useState(false)
+  const [cache, setCache] = useState(false)
   const [choosing, setChoosing] = useState(Boolean(base || initial))
   const quickStart = !custom && !choosing
   const active = useRef<AbortController | null>(null)
@@ -59,12 +61,14 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       } else {
         const data: GenerationRequest =
           pending.current?.mode === mode && pending.current?.format === (bookMode ? undefined : 'world')
+            && Boolean(pending.current.edit) === cache
             ? pending.current
             : {
                 idea,
                 baseVersionId: base?.versionId,
                 requestId: crypto.randomUUID(),
                 mode,
+                ...(cache ? { edit: 'addCache' } : {}),
                 ...(bookMode ? {} : { format: 'world' }),
               }
         pending.current = data
@@ -80,6 +84,11 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       if (active.current === controller) setBusy(false)
     }
   }
+  if (cache && base) return <CachePreview base={base} error={error} busy={busy}
+    confirm={() => run('rules')} cancel={() => {
+      setCache(false)
+      update(idea)
+    }} />
   const start = !dirty && (
     <div className="studio-actions stack">
       <ErrorNote error={error} />
@@ -123,7 +132,12 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
         <Illustration hero={idea.hero} heroName={idea.heroName} art={theme?.art ?? 'book'} />
       </div>
       <section className="page">
-        <Title>{base ? 'Измени игру' : 'Придумай игру'}</Title>
+        <Title>{base ? 'Изменить игру' : 'Придумай игру'}</Title>
+        {base?.game.schemaVersion === 3 && canAddCache(base.game) && !dirty &&
+          JSON.stringify(idea) === JSON.stringify(base.game.idea) &&
+          <Button disabled={busy || recording} onClick={() => { setError(''); setCache(true) }}>
+            <Sparkles />Добавь тайник
+          </Button>}
         {quickStart && (
           <div className="quick-start">
             <p>
@@ -202,37 +216,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
                   Разобрать идею
                 </Button>
               ) : (
-                <>
-                  {review && <p role="status">Проверь, верно ли всё получилось.</p>}
-                  <label>
-                    Мир
-                    <input
-                      maxLength={40}
-                      value={idea.world}
-                      onChange={(e) => update({ world: e.target.value, themeId: 'custom' })}
-                    />
-                  </label>
-                  <label>
-                    Герой
-                    <input
-                      maxLength={24}
-                      value={idea.heroName}
-                      onChange={(e) => update({ heroName: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Цель
-                    <input
-                      maxLength={80}
-                      value={idea.mission}
-                      onChange={(e) => {
-                        const mission = e.target.value
-                        const goal = !bookMode && worldMission(idea.themeId, mission)
-                        update(goal ? { mission, goal: goal.id } : { mission })
-                      }}
-                    />
-                  </label>
-                </>
+                <IdeaFields idea={idea} update={update} bookMode={bookMode} review={review} />
               )}
             </div>
           ) : (

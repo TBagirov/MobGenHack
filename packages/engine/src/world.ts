@@ -1,4 +1,4 @@
-import { type Direction, type GameAction, type GameV3, isWalkable, type Point } from '@iskra/contracts'
+import { type Direction, type GameAction, type GameV3, isWalkable, isWater, type Point } from '@iskra/contracts'
 
 export type PatternState = {
   readonly position: number
@@ -13,6 +13,10 @@ export type WorldState = {
   readonly stars: number
   readonly inventory: readonly string[]
   readonly flags: Readonly<Record<string, boolean>>
+  readonly raft?: 'sailing' | 'landed'
+  readonly choice?: 'beacon' | 'owl'
+  readonly follower?: Point & { readonly id: string }
+  readonly ending?: string
   readonly challenge?: PatternState
   readonly result?: 'win'
 }
@@ -20,6 +24,7 @@ export type WorldState = {
 export type WorldAction =
   | { type: 'move'; dir: Direction }
   | { type: 'interact' }
+  | { type: 'returnToPier' }
   | { type: 'choose'; i: number }
   | { type: 'challenge'; input: number }
   | { type: 'close' }
@@ -46,8 +51,11 @@ function nextCell(game: GameV3, state: WorldState, from: Point, dir: Direction) 
   const x = from.x + dx
   const y = from.y + dy
   const { width, height, tiles } = game.map
-  if (x < 0 || y < 0 || x >= width || y >= height || !isWalkable(tiles[y * width + x])) return
-  if (game.npcs.some((npc) => npc.x === x && npc.y === y)) return
+  const passable = state.raft === 'sailing' ? isWater : isWalkable
+  if (x < 0 || y < 0 || x >= width || y >= height || !passable(tiles[y * width + x])) return
+  const q = game.quests[state.questIndex]
+  if (q.type === 'voyage' && game.objects.some(o => o.id === q.targetId && o.x === x && o.y === y)) return
+  if (game.npcs.some((npc) => npc.id !== state.follower?.id && npc.x === x && npc.y === y)) return
   if (game.objects.some((o) => o.kind === 'gate' && o.x === x && o.y === y && !state.flags[o.id]))
     return
   return { x, y, facing: dir }
@@ -56,6 +64,26 @@ function nextCell(game: GameV3, state: WorldState, from: Point, dir: Direction) 
 export function targets(game: GameV3, state: WorldState) {
   const q = game.quests[state.questIndex]
   if (state.phase === 'end') return []
+  if (q.type === 'cache') return game.objects.filter(o => o.id === q.targetId)
+  if (q.type === 'fork') {
+    if (!state.inventory.includes(q.objectId)) return []
+    return state.choice === 'beacon' ? game.objects.filter(o => o.id === q.beaconId)
+      : game.npcs.filter(n => n.id === q.npcId)
+  }
+  if (q.type === 'trail') {
+    if (state.choice === 'beacon' && state.flags[q.gateId])
+      return game.objects.filter(o => o.id === q.gateId)
+    if (state.choice === 'owl' && state.follower)
+      return game.objects.filter(o => o.id === q.targetId)
+    return []
+  }
+  if (q.type === 'voyage') {
+    const crossing = game.map.crossing
+    if (!crossing || state.flags[q.raftId] !== true) return []
+    if (state.raft === 'landed') return game.objects.filter(o => o.id === q.targetId)
+    const dock = state.raft === 'sailing' ? crossing.mooring : crossing.pier
+    return [{ ...dock, id: q.raftId, kind: 'dock' as const }]
+  }
   if (q.type === 'talk' || q.type === 'deliver')
     return game.npcs.filter((npc) => npc.id === q.npcId)
   const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
@@ -64,6 +92,7 @@ export function targets(game: GameV3, state: WorldState) {
 
 function inRange(from: Point, target: Point & { kind?: string }) {
   const d = distance(from, target)
+  if (target.kind === 'dock' || target.kind === 'gate') return d === 0
   return d === 1 || (d === 0 && (target.kind === 'item' || target.kind === 'resource' || target.kind === 'sign'))
 }
 
@@ -106,6 +135,10 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
   const progress = state.progress + 1
   if (state.phase === 'dialogue') {
     if (action.type === 'close') return { ...state, phase: 'play', progress: 0 }
+    if (q.type === 'fork') {
+      if (action.type !== 'choose' || (action.i !== 0 && action.i !== 1)) return state
+      return { ...state, phase: 'play', choice: action.i === 0 ? 'beacon' : 'owl' }
+    }
     if (action.type !== 'choose' || action.i !== 0 || q.type !== 'talk') return state
     const npc = game.npcs.find((n) => n.id === q.npcId)
     if (!npc) return state
@@ -125,13 +158,44 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
   }
   if (action.type === 'move') {
     const hero = nextCell(game, state, state.hero, action.dir)
-    return hero ? { ...state, hero } : state
+    if (!hero) return state
+    if (!state.follower) return { ...state, hero }
+    return { ...state, hero, follower: { id: state.follower.id, x: state.hero.x, y: state.hero.y } }
   }
+  const crossing = game.map.crossing
+  if (action.type === 'returnToPier' && q.type === 'voyage' && crossing && state.raft)
+    return { ...state, raft: undefined, hero: { ...crossing.pier, facing: state.hero.facing } }
   if (action.type !== 'interact') return state
   if (q.type === 'pattern')
     return { ...state, phase: 'challenge', challenge: { position: 0, mistake: false } }
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
+  if (q.type === 'cache')
+    return finish(game, { ...state, flags: { ...state.flags, [q.targetId]: true } })
+  if (q.type === 'fork') {
+    if (!state.choice) return { ...state, phase: 'dialogue' }
+    const trail = game.quests[state.questIndex + 1]
+    if (trail?.type !== 'trail') return state
+    const inventory = state.inventory.filter(id => id !== q.objectId)
+    if (state.choice === 'owl')
+      return finish(game, { ...state, inventory, follower: { id: q.npcId, x: target.x, y: target.y } })
+    const flags = { ...state.flags, [q.beaconId]: true, [trail.gateId]: true }
+    return finish(game, { ...state, inventory, flags })
+  }
+  if (q.type === 'trail') {
+    const ending = state.choice === 'beacon' ? q.beaconEnd : q.owlEnd
+    return finish(game, { ...state, ending })
+  }
+  if (q.type === 'voyage' && crossing) {
+    if (state.raft === 'landed')
+      return finish(game, { ...state, flags: { ...state.flags, [q.targetId]: true } })
+    const sailing = state.raft === 'sailing'
+    const destination = sailing ? crossing.landing : crossing.launch
+    return {
+      ...state, raft: sailing ? 'landed' : 'sailing',
+      hero: { ...destination, facing: state.hero.facing },
+    }
+  }
   if (q.type === 'talk') return { ...state, phase: 'dialogue' }
   if (q.type === 'deliver') {
     const index = state.inventory.indexOf(q.objectId)

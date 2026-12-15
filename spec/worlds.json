@@ -24,5 +24,119 @@
       {"type":"collect","objectIds":["a","b","c"],"text":"Собери ветки","hint":"Ищи на юге","star":1},
       {"type":"build","placeIds":["tower"],"needs":[{"objectId":"a","count":1},{"objectId":"b","count":1},{"objectId":"c","count":1}],"text":"Построй маяк","hint":"Иди к башне","star":1}
     ]
+  },
+  {
+    "schemaVersion": 3,
+    "idea": {
+      "themeId": "ocean",
+      "world": "Океан",
+      "hero": "cat",
+      "heroName": "Кот",
+      "goal": "build",
+      "mission": "Собрать плот"
+    },
+    "art": "ocean",
+    "title": "Плот для островов",
+    "intro": "Кот на островах. Задача: Собрать плот",
+    "winText": "Плот готов! Парус поймал ветер, а Буль проводил тебя к берегу.",
+    "map": {
+      "width": 48,
+      "height": 48,
+      "tiles": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwgpgwwwwwwwwwwgpgwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggprgwwwwwwwwggpggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwgggpgggwwwwwwgggpgtgwwwwwwwwwwwwwwwwwwwwwwwwwwwwpppppppbbbbbbpppppppwwwwwwwwwwwwwwwwwwwwwwwwwwwwgrgpgggwwwwwwgggpgggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggpggwwwwwwwwgtpggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwgpgwwwwwwwwwwgpgwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwbwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwgpgwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggpggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwfggpgggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwfppppppwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwfggpgtgwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwggpggwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwgpgwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+    },
+    "start": {
+      "x": 28,
+      "y": 12
+    },
+    "hero": {
+      "x": 28,
+      "y": 12
+    },
+    "npcs": [
+      {
+        "id": "whale",
+        "name": "Китёнок Буль",
+        "x": 12,
+        "y": 25,
+        "facing": "right",
+        "lines": [
+          "У тебя получился крепкий плот! Доски держатся вместе, а парус ловит ветер.",
+          "Попутного ветра! Я поплыву рядом до берега."
+        ]
+      }
+    ],
+    "objects": [
+      {
+        "id": "raft-planks",
+        "kind": "resource",
+        "label": "Доски",
+        "x": 30,
+        "y": 13
+      },
+      {
+        "id": "raft-rope",
+        "kind": "resource",
+        "label": "Верёвка",
+        "x": 15,
+        "y": 10
+      },
+      {
+        "id": "raft-sail",
+        "kind": "resource",
+        "label": "Парус",
+        "x": 15,
+        "y": 23
+      },
+      {
+        "id": "raft",
+        "kind": "target",
+        "label": "Место для плота",
+        "x": 15,
+        "y": 29
+      }
+    ],
+    "quests": [
+      {
+        "type": "collect",
+        "objectIds": [
+          "raft-planks",
+          "raft-rope",
+          "raft-sail"
+        ],
+        "star": 1,
+        "text": "Собери материалы для плота",
+        "hint": "Ищи доски, верёвку и парус на трёх островах. Переходи по настилам."
+      },
+      {
+        "type": "build",
+        "placeIds": [
+          "raft"
+        ],
+        "needs": [
+          {
+            "objectId": "raft-planks",
+            "count": 1
+          },
+          {
+            "objectId": "raft-rope",
+            "count": 1
+          },
+          {
+            "objectId": "raft-sail",
+            "count": 1
+          }
+        ],
+        "star": 1,
+        "text": "Собери плот у отмели",
+        "hint": "Встань рядом с местом сборки у воды и нажми «Действие»."
+      },
+      {
+        "type": "talk",
+        "npcId": "whale",
+        "star": 1,
+        "text": "Покажи плот китёнку",
+        "hint": "Подойди к Булю на отмели и нажми «Действие»."
+      }
+    ]
   }
 ]

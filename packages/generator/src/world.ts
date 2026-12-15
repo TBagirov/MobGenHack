@@ -1,36 +1,8 @@
-import { compass, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
-import { initial, route, step } from '@iskra/engine'
+import { compass, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
+import { canWin } from './pilot'
+import { lightPlan } from './light'
+export { canWin } from './pilot'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
-
-// Каждый объект требует не более одного подхода. Лимит исключает зацикливание на
-// неподдерживаемой механике или диалоге, в котором нет продвижения.
-export function canWin(game: GameV3) {
-  let state = initial(game)
-  let budget = game.objects.length + game.quests.length
-  for (const q of game.quests) {
-    if (q.type === 'talk') budget += game.npcs.find((n) => n.id === q.npcId)?.lines.length ?? 0
-    if (q.type === 'pattern') budget += q.sequence.length
-  }
-  while (budget-- > 0 && state.phase !== 'end') {
-    if (state.phase === 'dialogue') {
-      state = step(game, state, { type: 'choose', i: 0 })
-      continue
-    }
-    if (state.phase === 'challenge') {
-      const q = game.quests[state.questIndex]
-      if (q.type !== 'pattern' || !state.challenge) return false
-      state = step(game, state, { type: 'challenge', input: q.sequence[state.challenge.position] })
-      continue
-    }
-    const path = route(game, state)
-    if (!path) return false
-    for (const dir of path) state = step(game, state, { type: 'move', dir })
-    const next = step(game, state, { type: 'interact' })
-    if (next === state) return false
-    state = next
-  }
-  return state.result === 'win'
-}
 
 function seededRandom(seed: string) {
   let hash = 2166136261
@@ -82,6 +54,8 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
     intro: `${idea.heroName} выходит на поляну. Задача: ${idea.mission}`,
   }
   const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestLight.label)
+    return { ...world, ...lightPlan(point) }
   const talk: WorldQuest = {
     type: 'talk', npcId: owl.id, star: 1, text: 'Поговори с совой',
     hint: 'Подойди к сове у тропинки и нажми «Действие».',
@@ -182,8 +156,17 @@ function oceanLayout(seed: string) {
   set(across - 2, down + 1, 't')
   for (let y = -1; y <= 1; y++) set(across + 3, down + y, 'f')
 
+  // Четвёртый остров и оба причала входят в геометрию всех новых целей.
+  island(across - 10, down, 2)
+  set(across - 3, down, 'b')
+  set(across - 8, down, 'b')
+  const crossing = {
+    pier: point(across - 3, down), launch: point(across - 4, down),
+    mooring: point(across - 7, down), landing: point(across - 8, down),
+  }
+
   return {
-    map: { width, height, tiles: tiles.join('') }, start,
+    map: { width, height, tiles: tiles.join(''), crossing }, start,
     crossroads: point(across, 0), reef: point(across, -2),
     shallows: point(across + 3, down), facing: direction === 1 ? 'left' as const : 'right' as const,
     raftSites: { planks: point(-2, 1), rope: point(across, -2), sail: point(across, down - 2),
@@ -191,8 +174,10 @@ function oceanLayout(seed: string) {
   }
 }
 
-function oceanGame(idea: Idea, seed: string): GameV3 {
-  const { map, start, crossroads, reef, shallows, facing, raftSites } = oceanLayout(seed)
+function oceanGame(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
+  const layout = oceanLayout(seed)
+  const { start, crossroads, reef, shallows, facing, raftSites } = layout
+  const map = baseMap ?? layout.map
   const world = {
     schemaVersion: 3 as const, idea, art: 'ocean' as const, start, hero: start, map,
     intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
@@ -216,15 +201,22 @@ function oceanGame(idea: Idea, seed: string): GameV3 {
     const materials = (['planks', 'rope', 'sail'] as const).map((part) => ({
       ...raftSites[part], id: `raft-${part}`, kind: 'resource' as const, label: build.materials[part],
     }))
-    const raft = { ...raftSites.launch, id: 'raft', kind: 'target' as const, label: build.place }
+    const crossing = map.crossing
+    const raft = { ...(crossing?.launch ?? raftSites.launch), id: 'raft', kind: 'target' as const, label: build.place }
+    const chest = crossing && {
+      ...crossing.landing,
+      x: crossing.landing.x + 2 * (crossing.landing.x - crossing.mooring.x),
+      id: 'chest', kind: 'target' as const, label: 'Тайник',
+    }
     return {
-      ...world, title: build.title, winText: build.winText,
-      objects: [...materials, raft], npcs: [{ ...whale, lines: build.lines }],
+      ...world, title: build.title, winText: chest ? build.treasure : build.winText,
+      objects: [...materials, raft, ...(chest ? [chest] : [])], npcs: [{ ...whale, lines: build.lines }],
       quests: [
         { type: 'collect', objectIds: materials.map((part) => part.id), star: 1, ...build.collect },
         { type: 'build', placeIds: [raft.id],
           needs: materials.map(({ id }) => ({ objectId: id, count: 1 })), star: 1, ...build.build },
-        { type: 'talk', npcId: whale.id, star: 1, ...build.talk },
+        chest ? { type: 'voyage', raftId: raft.id, targetId: chest.id, star: 1, ...build.voyage }
+          : { type: 'talk', npcId: whale.id, star: 1, ...build.talk },
       ],
     }
   }
@@ -254,10 +246,10 @@ function oceanGame(idea: Idea, seed: string): GameV3 {
   }
 }
 
-export function buildWorld(idea: Idea, seed: string): GameV3 {
+export function buildWorld(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
   if (!supportsWorld(idea)) throw Error('GEN_INVALID')
   const game = GameV3Schema.parse(idea.themeId === 'ocean'
-    ? oceanGame(idea, seed) : forestGame(idea, forest(seed)))
+    ? oceanGame(idea, seed, baseMap) : forestGame(idea, forest(seed)))
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
 }

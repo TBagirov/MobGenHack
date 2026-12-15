@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { GameV3Schema, type GameV3 } from '@iskra/contracts'
+import oldWorlds from '../spec/worlds.json' with { type: 'json' }
 
 import { button, mobile, controls, playPearl, publishAndReplay } from './ocean-helpers'
 const mission = 'Помочь китёнку'
@@ -158,8 +159,44 @@ test('Изменение доставки на поиск жемчужины и 
   await publishAndReplay(page, second, 2, playPearl)
 })
 
+test('Старый снимок v3 завершается разговором без переправы', async ({ page }) => {
+  const game = GameV3Schema.parse(oldWorlds[1])
+  const publicationId = 'c103f530-d9b6-44d5-8805-5a7790037302'
+  await page.route(`**/api/v1/publications/${publicationId}`, route => route.fulfill({ json: {
+    publicationId, title: game.title, nickname: 'Морской Кот', art: game.art,
+    hero: game.idea.hero, revision: 1, publishedAt: '2026-12-14T12:00:00Z', game,
+  } }))
+  await page.goto('/')
+  await button(page, 'Войти').click()
+  await expect(button(page, 'Создать игру')).toBeVisible()
+  await page.goto(`/p/${publicationId}`)
+  const { approach, interact, talk, stars } = controls(page, false)
+  await expect(button(page, 'Взять')).toBeVisible()
+  for (let i = 0; i < 3; i++) { await approach(); await interact() }
+  await approach()
+  await interact('Построить')
+  await expect(button(page, 'Сесть на плот')).toHaveCount(0)
+  await approach()
+  await talk(game)
+  await expect(page.getByRole('heading', { name: 'Победа!' })).toBeVisible()
+  await expect(stars).toHaveText(/Звёзд:.*3/)
+})
+
 async function playRaft(page: Page, game: GameV3, touch: boolean) {
-  const { interact, guide, stars, capture, approach, talk } = controls(page, touch)
+  const { interact, guide, stars, capture, approach, press } = controls(page, touch)
+  const c = game.map.crossing
+  if (!c || game.quests[2].type !== 'voyage') throw Error('Нет переправы')
+  const forward = c.launch.x > c.pier.x ? '→' : '←'
+  const back = forward === '→' ? '←' : '→'
+  const at = async (point: { x: number; y: number }, raft: 'ashore' | 'sailing' | 'landed') => {
+    const canvas = page.locator('canvas')
+    await expect(canvas).toHaveAttribute('data-cell', `${point.x},${point.y}`)
+    await expect(canvas).toHaveAttribute('data-raft', raft)
+  }
+  const frame = () => page.locator('canvas').evaluate(async (canvas: HTMLCanvasElement) => {
+    await new Promise(requestAnimationFrame)
+    return canvas.toDataURL()
+  })
   await expect(page.getByRole('heading', { name: 'Собери материалы для плота: 0 из 3' })).toBeVisible()
   await expect(stars).toHaveText(/Звёзд:.*0/)
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
@@ -178,16 +215,62 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   await bag.click()
   await approach()
   await capture('raft-before')
+  await at(c.pier, 'ashore')
+  const shore = await frame()
+  await press(forward)
+  await at(c.pier, 'ashore')
   await interact('Построить')
   await expect(stars).toHaveText(/Звёзд:.*2/)
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Покажи плот китёнку' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Плот готов! Садись' })).toBeVisible()
+  expect((await frame()) === shore).toBe(false)
   await capture('raft-after')
+  await interact('Сесть на плот')
+  await expect(guide).toContainText('До цели: 3')
+  await at(c.launch, 'sailing')
+  await press(back)
+  await expect(guide).toContainText('До цели: 3')
+  await at(c.launch, 'sailing')
+  await press('↑')
+  await expect(guide).toContainText('До цели: 4')
+  const rescue = button(page, 'К причалу')
+  if (touch) await rescue.tap()
+  else {
+    await rescue.focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(button(page, 'Сесть на плот')).toBeFocused()
+  await at(c.pier, 'ashore')
+  await interact('Сесть на плот')
+  await press(forward)
+  await expect(guide).toContainText('До цели: 2')
+  if (touch) {
+    await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
+    await expect(button(page, 'Высадиться')).toBeInViewport({ ratio: 1 })
+  }
+  await capture('raft-sailing')
   await approach()
-  await talk(game)
+  await at(c.mooring, 'sailing')
+  await press(forward)
+  await at(c.mooring, 'sailing')
+  await interact('Высадиться')
+  await at(c.landing, 'landed')
+  await expect(stars).toHaveText(/Звёзд:.*2/)
+  await expect(guide).toContainText('До цели: 1')
+  await approach()
+  await capture('raft-chest')
+  await interact('Открыть тайник')
   await expect(page.getByRole('heading', { name: 'Победа!' })).toBeVisible()
   await expect(page.getByText(game.winText)).toBeVisible()
   await expect(stars).toHaveText(/Звёзд:.*3/)
+  await capture('raft-win')
+  if (touch) {
+    await button(page, 'Сыграть ещё').tap()
+    await expect(stars).toHaveText(/Звёзд:.*0/)
+    await expect(button(page, 'Рюкзак · 0')).toBeVisible()
+    await expect(button(page, 'Взять')).toBeVisible()
+    await expect(button(page, 'Сесть на плот')).toHaveCount(0)
+  }
 }
 
 test('На той же карте автор собирает плот и публикует игру для второго игрока', async ({ page }) => {

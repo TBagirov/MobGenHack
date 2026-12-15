@@ -1,4 +1,5 @@
 import type { GameV3, WorldQuest } from '@iskra/contracts'
+import type { WorldState } from '@iskra/engine'
 
 const hand = (
   <g>
@@ -8,6 +9,41 @@ const hand = (
 )
 const gem = <path fill="#fa7958" d="M24 3l10 9-10 10-10-10Z" />
 const actions = {
+  cross: {
+    label: 'Пройти по тропе',
+    picture: <><path fill="#fff3dc" d="M5 18h21V7l18 17-18 17V30H5Z" /></>,
+  },
+  nest: {
+    label: 'Вернуть в гнездо',
+    picture: <>
+      <path fill="#fff3dc" d="M5 22 24 6l19 16h-5v19H10V22Z" />
+      <path fill="#fa7958" d="M24 35 16 27a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z" />
+    </>,
+  },
+  board: {
+    label: 'Сесть на плот',
+    picture: <>
+      <path fill="#fffef9" d="M22 5v23H6Z" />
+      <path fill="#fa7958" d="M26 8v20h16Z" />
+      <path fill="#ec9655" d="M4 33h40l-5 7H9Z" />
+      <path d="M14 33v7m20-7v7" />
+    </>,
+  },
+  land: {
+    label: 'Высадиться',
+    picture: <>
+      <path fill="#76d5ae" d="M23 27h17l5 14H20Z" />
+      <path d="M8 29V16h29m-8-8 8 8-8 8M3 38q4-5 8 0t7 0" />
+    </>,
+  },
+  open: {
+    label: 'Открыть тайник',
+    picture: <>
+      <path fill="#ec9655" d="M5 22q0-12 10-12h18q10 0 10 12v17H5Z" />
+      <path d="M5 24h38M13 11v28m22-28v28" />
+      <rect x="19" y="21" width="10" height="10" fill="#fffef9" rx="2" />
+    </>,
+  },
   collect: {
     label: 'Взять',
     picture: <>{gem}{hand}</>,
@@ -52,8 +88,16 @@ const actions = {
   },
 }
 
-export function questAction(game: GameV3, quest: WorldQuest) {
+export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: WorldState) {
   switch (quest.type) {
+    case 'cache':
+      return actions.open
+    case 'fork':
+      return choice === 'beacon' ? actions.light : choice === 'owl' ? actions.deliver : actions.talk
+    case 'trail':
+      return choice === 'beacon' ? actions.cross : actions.nest
+    case 'voyage':
+      return raft === 'sailing' ? actions.land : raft === 'landed' ? actions.open : actions.board
     case 'build':
       return game.art === 'forest' && game.idea.goal === 'find' ? actions.light : actions.build
     case 'collect':

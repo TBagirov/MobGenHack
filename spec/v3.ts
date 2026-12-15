@@ -2,11 +2,16 @@ import type { Art, Idea } from './v1'
 
 export type Point = { x: number, y: number }
 export type Direction = 'up' | 'down' | 'left' | 'right'
-export type WorldMap = { width: number, height: number, tiles: string }
+export type Crossing = { pier: Point, launch: Point, mooring: Point, landing: Point }
+export type WorldMap = { width: number, height: number, tiles: string, crossing?: Crossing }
 export type WorldNpc = Point & { id: string, name: string, facing: Direction, lines: string[] }
 export type WorldObjectKind = 'item' | 'resource' | 'gate' | 'sign' | 'target' | 'sparkle'
 export type WorldObject = Point & { id: string, kind: WorldObjectKind, label: string }
 export type WorldQuest =
+  | { type: 'cache', targetId: string, star: 0, text: string, hint: string }
+  | { type: 'fork', npcId: string, objectId: string, beaconId: string, star: 1, text: string, hint: string }
+  | { type: 'trail', gateId: string, targetId: string, beaconEnd: string, owlEnd: string, star: 1, text: string, hint: string }
+  | { type: 'voyage', raftId: string, targetId: string, star: 0 | 1, text: string, hint: string }
   | { type: 'collect', objectIds: string[], star: 0 | 1, text: string, hint: string }
   | { type: 'talk', npcId: string, star: 0 | 1, text: string, hint: string }
   | { type: 'build', placeIds: string[], needs: { objectId: string, count: number }[], star: 0 | 1, text: string, hint: string }

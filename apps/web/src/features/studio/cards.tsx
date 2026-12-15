@@ -1,5 +1,5 @@
 import { BookOpen, Check, Cloud, Orbit, Shuffle, Trees, Waves } from 'lucide-react'
-import { extraGoals, type Catalog, type Idea, type Theme } from '@iskra/contracts'
+import { extraGoals, worldMission, type Catalog, type Idea, type Theme } from '@iskra/contracts'
 import { Friend, Illustration } from '../../art'
 import { Button } from '../../ui'
 
@@ -117,4 +117,33 @@ export function Preview({ idea, original }: { readonly idea: Idea; readonly orig
     {original && <p><b>Было:</b> {summary(original)}</p>}
     <p>{original && <b>Стало: </b>}{summary(idea)}</p>
   </div>
+}
+
+type FieldProps = Pick<Props, 'idea' | 'update'> & {
+  readonly bookMode: boolean
+  readonly review: boolean
+}
+
+export function IdeaFields({ idea, update, bookMode, review }: FieldProps) {
+  return <>
+    {review && <p role="status">Проверь, верно ли всё получилось.</p>}
+    <label>
+      Мир
+      <input maxLength={40} value={idea.world}
+        onChange={e => update({ world: e.target.value, themeId: 'custom' })} />
+    </label>
+    <label>
+      Герой
+      <input maxLength={24} value={idea.heroName}
+        onChange={e => update({ heroName: e.target.value })} />
+    </label>
+    <label>
+      Цель
+      <input maxLength={80} value={idea.mission} onChange={e => {
+        const mission = e.target.value
+        const goal = !bookMode && worldMission(idea.themeId, mission)
+        update(goal ? { mission, goal: goal.id } : { mission })
+      }} />
+    </label>
+  </>
 }

@@ -4,7 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createGenerator } from '@iskra/generator'
+import { canWin, createGenerator } from '@iskra/generator'
+import { GameV3Schema } from '@iskra/contracts'
+import worlds from '../../../spec/worlds.json'
 import { buildApp } from './app'
 import games from '../../../spec/games.json'
 import { checkContent } from './policy'
@@ -171,6 +173,34 @@ function testDatabase() {
   temp.push(dir)
   return join(dir, 'test.sqlite')
 }
+it('через API старый плот сохраняет финал при публикации и смене цели туда и обратно', async () => {
+  const legacy = GameV3Schema.parse(worlds[1])
+  const generator = createGenerator()
+  const build = generator.build
+  // Первая версия создана прежним генератором. Для правок используем тот же seed эталона.
+  generator.build = async () => ({ game: legacy, source: 'rules' })
+  const { request, login } = start(':memory:', generator)
+  const author = await login()
+  const create = async (mission: string, baseVersionId?: string) => {
+    const data = { ...input(), idea: generator.parse(mission).idea, format: 'world', baseVersionId }
+    const reply = await request('generations', author, data)
+    expect(reply.statusCode, reply.body).toBe(200)
+    return reply.json()
+  }
+  const first = await create('Кот собирает плот в океане')
+  const published = await request('publications', author, { versionId: first.versionId })
+  expect(published.statusCode, published.body).toBe(200)
+  generator.build = (idea, mode, _id, signal, format, map) =>
+    build(idea, mode, 'legacy-raft', signal, format, map)
+  const pearl = await create('Кот ищет жемчужину в океане', first.versionId)
+  expect(pearl.game.map).toEqual(legacy.map)
+  const third = await create('Кот собирает плот в океане', pearl.versionId)
+  expect(third.game).toEqual(legacy)
+  const snapshot = await request(`publications/${published.json().publicationId}`, await login())
+  expect(snapshot.json().game).toEqual(legacy)
+  expect(canWin(GameV3Schema.parse(snapshot.json().game))).toBe(true)
+})
+
 it('после перезапуска новый профиль видит снимки Леса и Океана, но не черновики', async () => {
   const path = testDatabase()
   const { request, login, app } = start(path)
