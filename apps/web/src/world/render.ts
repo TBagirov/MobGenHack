@@ -1,6 +1,6 @@
 import type { GameV3 } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
-import { paintOceanTile, paintPearl, paintRaftObject, paintShell, paintWhale } from './ocean'
+import { paintDeck, paintLanding, paintOceanTile, paintPearl, paintRaftObject, paintShell, paintWhale } from './ocean'
 
 const TILE = 16
 const COLORS = {
@@ -203,10 +203,14 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   }
   const context = canvas.getContext('2d')
   if (!context) return
-  context.setTransform(ratio * 3, 0, 0, ratio * 3, 0, 0)
+  const crossing = game.quests.some(q => q.type === 'voyage') ? game.map.crossing : undefined
+  // На узком экране у места сборки видны оба причала и сундук за водой.
+  const focus = crossing && state.questIndex > 0 ? crossing : undefined
+  const scale = focus ? Math.min(3, width / (10 * TILE)) : 3
+  context.setTransform(ratio * scale, 0, 0, ratio * scale, 0, 0)
   context.imageSmoothingEnabled = false
-  const cols = width / 48
-  const rows = height / 48
+  const cols = width / (TILE * scale)
+  const rows = height / (TILE * scale)
   const prev = positions.get(canvas)
   const speed = prev && time ? Math.min(1, (time - prev.time) / 42) : 1
   const hero = { ...state.hero }
@@ -217,13 +221,17 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   positions.set(canvas, { ...hero, time })
   const maxLeft = Math.max(0, game.map.width - cols)
   const maxTop = Math.max(0, game.map.height - rows)
-  const left = Math.max(0, Math.min(maxLeft, hero.x + .5 - cols / 2))
+  const chest = focus && game.objects.find(o => o.id === 'chest')
+  const middle = focus && chest ? (focus.pier.x + chest.x) / 2 : hero.x
+  const offset = focus && Math.abs(hero.y - focus.pier.y) <= 2 && !state.raft
+    ? Math.max(-3, Math.min(3, middle - hero.x)) : 0
+  const left = Math.max(0, Math.min(maxLeft, hero.x + offset + .5 - cols / 2))
   const top = Math.max(0, Math.min(maxTop, hero.y + .5 - rows / 2))
   const firstX = Math.floor(left)
   const firstY = Math.floor(top)
   context.save()
   context.beginPath()
-  context.rect(0, 0, width / 3, height / 3)
+  context.rect(0, 0, width / scale, height / scale)
   context.clip()
   for (let row = 0; row <= Math.ceil(rows); row += 1) {
     for (let col = 0; col <= Math.ceil(cols); col += 1) {
@@ -233,7 +241,14 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
       else paintTile(context, tileAt(game, x, y), x - left, y - top, y * game.map.width + x, time)
     }
   }
+  if (crossing) paintLanding(context, crossing.landing.x - left, crossing.landing.y - top)
   for (const object of game.objects) {
+    if (crossing && object.id === 'raft' && state.raft) {
+      if (state.raft === 'landed') paintRaftObject(context, {
+        id: object.id, x: crossing.mooring.x - left, y: crossing.mooring.y - top,
+      }, { active: false, built: true })
+      continue
+    }
     const built = state.flags[object.id] === true
     const active = targets.includes(object.id)
     if (game.art === 'ocean' && (!built || object.kind === 'target') &&
@@ -258,7 +273,9 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
     else paintCharacter(context, 'owl', npc.facing, npc.x - left, npc.y - top, Math.floor(time / 300) % 2, true)
   }
   const walking = Math.hypot(hero.x - state.hero.x, hero.y - state.hero.y) > .08 ? 1 : 0
-  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top, walking, false, game.art === 'ocean')
+  const sailing = state.raft === 'sailing'
+  if (sailing) paintDeck(context, hero.x - left, hero.y - top)
+  paintCharacter(context, game.idea.hero, hero.facing, hero.x - left, hero.y - top - (sailing ? .25 : 0), walking, false, game.art === 'ocean')
   if (targets.length) {
     const points = [...game.objects, ...game.npcs].filter((object) => targets.includes(object.id) && state.flags[object.id] !== true)
     nearestEdge(context, hero, points, left, top, cols, rows)

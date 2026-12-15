@@ -54,6 +54,18 @@ const pearl = [
   '.w..............',
 ]
 const raftParts = new Map([
+  ['chest', [
+    '...kkkkkkkkkk...',
+    '..kTaaTTTTaaTk..',
+    '.kTtaattttaatTk.',
+    '.kTtaaTTTTaatTk.',
+    '.kkkkkkkkkkkkkk.',
+    '.kaaaakwwkaaaak.',
+    '.kTtaakkkkaatTk.',
+    '.kTtaaTTTTaatTk.',
+    '.kttaattttaattk.',
+    '.kkkkkkkkkkkkkk.',
+  ]],
   ['compass', [
     '......kkkk......',
     '.....kaaaak.....',
@@ -179,6 +191,17 @@ function sprite(ctx: CanvasRenderingContext2D, pixels: string[], x: number, y: n
 
 export function paintWhale(ctx: CanvasRenderingContext2D, x: number, y: number, right: boolean, time: number) {
   sprite(ctx, whale, Math.round(x * 16), Math.round(y * 16) + Math.floor(time / 560) % 2, right)
+}
+
+const pennant = ['kk......', 'kkrppppk', 'kkwpppk.', 'kkrppppk', 'kk......', 'kk......', 'kk......']
+export function paintLanding(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  sprite(ctx, pennant, Math.round(x * 16) + 4, Math.round(y * 16) - 6)
+}
+
+const deck = ['kkkkkkkkkkkkkkkk', 'kTaaTTTTTTTTaaTk', 'kTaaTTTTTTTTaaTk', 'kttttttttttttttk',
+  'kTaaTTTTTTTTaaTk', 'kkkkkkkkkkkkkkkk', '..ww..ss..ww....']
+export function paintDeck(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  sprite(ctx, deck, Math.round(x * 16), Math.round(y * 16) + 9)
 }
 
 export function paintShell(ctx: CanvasRenderingContext2D, x: number, y: number) {

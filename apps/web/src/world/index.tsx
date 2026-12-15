@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
 import { initial, route, step, targets, type WorldAction, type WorldState } from '@iskra/engine'
 import { Button, ErrorNote, Title } from '../ui'
@@ -34,6 +34,16 @@ function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit,
   return (
     <section className="forest-panel stack">
       <Title>Победа!</Title>
+      {game.quests.some(q => q.type === 'voyage') && (
+        <svg aria-hidden="true" width="90" height="76" viewBox="0 0 90 76" className="voyage-prize"
+          stroke="#542f25" strokeWidth="3" strokeLinejoin="round">
+          <path fill="#cd7940" d="M12 41V29Q12 17 24 17h42q12 0 12 12v12Z" />
+          <path fill="#68352e" d="M17 38V28q0-5 8-5h40q8 0 8 5v10Z" />
+          <path fill="#ffe063" d="m45 2 7 14 16 2-12 12 3 16-14-8-14 8 3-16-12-12 16-2Z" />
+          <path fill="#e88e47" d="M9 39h72v30H9Z" />
+          <path fill="#ffd04f" d="M18 39h7v30h-7ZM65 39h7v30h-7ZM38 39h14v14H38Z" />
+        </svg>
+      )}
       <p>{game.winText}</p>
       {status === 'ready' ? <>
         {onPublish && <Button className="primary" onClick={() => setStatus('confirm')}>Опубликовать</Button>}
@@ -63,7 +73,13 @@ export function WorldPlayer(props: Props) {
   const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
   const quest = game.quests[state.questIndex]
   const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
-  const action = questAction(game, quest)
+  const action = questAction(game, quest, state.raft)
+  const voyage = quest.type === 'voyage'
+  const heading = !voyage ? quest.text : state.raft === 'landed' ? 'Открой тайник'
+    : state.raft === 'sailing' ? 'Плыви к флажку' : 'Плот готов! Садись'
+  const hint = voyage && state.raft === 'landed' ? 'Подойди к сундуку и нажми «Открыть тайник».'
+    : voyage && state.raft === 'sailing' ? 'Подплыви к флажку и нажми «Высадиться».'
+    : quest.hint.replace('«Действие»', `«${action?.label ?? 'Действие'}»`)
   useEffect(() => {
     if (previousPhase.current === 'challenge' && playing)
       actionButton.current?.focus({ preventScroll: true })
@@ -79,14 +95,21 @@ export function WorldPlayer(props: Props) {
     move()
     timer.current = window.setInterval(move, 160)
   }, [stop])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const view = canvas.current
     if (!view) return
     const ids = targets(game, state).map((o) => o.id)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduced) {
+      const render = () => drawWorld(view, game, state, 0, ids)
+      render()
+      const observer = new ResizeObserver(render)
+      observer.observe(view)
+      return () => observer.disconnect()
+    }
     let frame = 0
     function paint(time: number) {
-      if (view) drawWorld(view, game, state, reduced ? 0 : time, ids)
+      if (view) drawWorld(view, game, state, time, ids)
       frame = requestAnimationFrame(paint)
     }
     frame = requestAnimationFrame(paint)
@@ -107,7 +130,10 @@ export function WorldPlayer(props: Props) {
         if (!event.repeat) walk(dir)
       } else if (event.code === 'KeyE' || (event.code === 'Space' && !(event.target instanceof HTMLButtonElement))) {
         event.preventDefault()
-        if (!event.repeat) dispatch({ type: 'interact' })
+        if (!event.repeat) {
+          stop()
+          dispatch({ type: 'interact' })
+        }
       }
     }
     function release(event: KeyboardEvent) {
@@ -130,7 +156,7 @@ export function WorldPlayer(props: Props) {
       <div className="forest-hud">
         <div>
           <small>{game.title} · v{props.revision} · {state.questIndex + 1} из {game.quests.length}</small>
-          <Title>{quest.text}{quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}</Title>
+          <Title>{heading}{quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}</Title>
         </div>
         <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
@@ -139,7 +165,7 @@ export function WorldPlayer(props: Props) {
         {playing && <>
           <div className="forest-guide" role="status">
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
-            {panel === 'hint' && <div>{action ? quest.hint.replace('«Действие»', `«${action.label}»`) : quest.hint}</div>}
+            {panel === 'hint' && <div>{hint}</div>}
             {!path || !action ? 'Нет пути к цели' : path.length
               ? `${arrows[path[0]]} До цели: ${path.length}`
               : `Цель рядом · ${action.label}`}
@@ -160,6 +186,11 @@ export function WorldPlayer(props: Props) {
               </Button>
             )}
           </div>
+          {state.raft === 'sailing' && <Button className="voyage-return" onClick={() => {
+            stop()
+            dispatch({ type: 'returnToPier' })
+            actionButton.current?.focus({ preventScroll: true })
+          }}>К причалу</Button>}
           {action && <Button ref={actionButton} aria-label={action.label} title={action.label}
             className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
             onClick={() => { stop(); dispatch({ type: 'interact' }) }}>
