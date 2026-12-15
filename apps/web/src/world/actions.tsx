@@ -9,6 +9,17 @@ const hand = (
 )
 const gem = <path fill="#fa7958" d="M24 3l10 9-10 10-10-10Z" />
 const actions = {
+  cross: {
+    label: 'Пройти по тропе',
+    picture: <><path fill="#fff3dc" d="M5 18h21V7l18 17-18 17V30H5Z" /></>,
+  },
+  nest: {
+    label: 'Вернуть в гнездо',
+    picture: <>
+      <path fill="#fff3dc" d="M5 22 24 6l19 16h-5v19H10V22Z" />
+      <path fill="#fa7958" d="M24 35 16 27a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z" />
+    </>,
+  },
   board: {
     label: 'Сесть на плот',
     picture: <>
@@ -77,8 +88,14 @@ const actions = {
   },
 }
 
-export function questAction(game: GameV3, quest: WorldQuest, raft?: WorldState['raft']) {
+export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: WorldState) {
   switch (quest.type) {
+    case 'cache':
+      return actions.open
+    case 'fork':
+      return choice === 'beacon' ? actions.light : choice === 'owl' ? actions.deliver : actions.talk
+    case 'trail':
+      return choice === 'beacon' ? actions.cross : actions.nest
     case 'voyage':
       return raft === 'sailing' ? actions.land : raft === 'landed' ? actions.open : actions.board
     case 'build':

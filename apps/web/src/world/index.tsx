@@ -16,7 +16,7 @@ const keys: Record<string, Direction> = {
 }
 type Props = PlayerProps & { game: GameV3 }
 
-function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit, reset }: Props & { reset: () => void }) {
+function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit, reset, ending }: Props & { reset: () => void; ending?: string }) {
   const [status, setStatus] = useState<'ready' | 'confirm' | 'pending' | 'done'>('ready')
   const [error, setError] = useState('')
   async function publish() {
@@ -44,13 +44,16 @@ function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit,
           <path fill="#ffd04f" d="M18 39h7v30h-7ZM65 39h7v30h-7ZM38 39h14v14H38Z" />
         </svg>
       )}
-      <p>{game.winText}</p>
+      <p>{ending ?? game.winText}</p>
       {status === 'ready' ? <>
         {onPublish && <Button className="primary" onClick={() => setStatus('confirm')}>Опубликовать</Button>}
         {onEdit && <Button onClick={onEdit}>Изменить</Button>}
         {onRemix && <Button onClick={onRemix}>Сделать свою версию</Button>}
         <Button onClick={reset}>Сыграть ещё</Button>
-      </> : status === 'done' ? <p role="status">Игра в ленте! Версия {revision}</p> : <>
+      </> : status === 'done' ? <>
+        <p role="status">Игра в ленте! Версия {revision}</p>
+        {onEdit && <Button onClick={onEdit}>Изменить игру</Button>}
+      </> : <>
         <p>Другие увидят игру «{game.title}» и твой ник «{nickname}».</p>
         <ErrorNote error={error} />
         <Button className="primary" disabled={status === 'pending'} onClick={publish}>Подтвердить публикацию</Button>
@@ -72,16 +75,23 @@ export function WorldPlayer(props: Props) {
   const playing = state.phase === 'play' && panel !== 'exit'
   const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
   const quest = game.quests[state.questIndex]
-  const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
-  const action = questAction(game, quest, state.raft)
+  const npc = quest.type === 'talk' || quest.type === 'fork'
+    ? game.npcs.find(n => n.id === quest.npcId) : undefined
+  const action = questAction(game, quest, state)
   const voyage = quest.type === 'voyage'
-  const heading = !voyage ? quest.text : state.raft === 'landed' ? 'Открой тайник'
+  const heading = quest.type === 'fork' && state.choice
+    ? state.choice === 'beacon' ? 'Зажги маяк' : 'Передай огонёк совёнку'
+    : quest.type === 'trail' && state.choice === 'beacon' ? 'Пройди через ворота на мосту'
+    : !voyage ? quest.text : state.raft === 'landed' ? 'Открой тайник'
     : state.raft === 'sailing' ? 'Плыви к флажку' : 'Плот готов! Садись'
-  const hint = voyage && state.raft === 'landed' ? 'Подойди к сундуку и нажми «Открыть тайник».'
+  const hint = quest.type === 'fork' && state.choice
+    ? state.choice === 'beacon' ? 'Иди к маяку у моста и зажги его.' : 'У Шуршика нажми «Передать».'
+    : quest.type === 'trail' && state.choice === 'beacon' ? 'Маяк открыл ворота. Встань на светлый настил моста.'
+    : voyage && state.raft === 'landed' ? 'Подойди к сундуку и нажми «Открыть тайник».'
     : voyage && state.raft === 'sailing' ? 'Подплыви к флажку и нажми «Высадиться».'
     : quest.hint.replace('«Действие»', `«${action?.label ?? 'Действие'}»`)
   useEffect(() => {
-    if (previousPhase.current === 'challenge' && playing)
+    if ((previousPhase.current === 'challenge' || previousPhase.current === 'dialogue') && playing)
       actionButton.current?.focus({ preventScroll: true })
     previousPhase.current = state.phase
   }, [playing, state.phase])
@@ -204,7 +214,14 @@ export function WorldPlayer(props: Props) {
         {state.phase === 'dialogue' && npc && <section className="forest-panel stack">
           <Title>{npc.name}</Title>
           <p aria-live="polite">{npc.lines[state.progress]}</p>
-          <Button className="primary" onClick={() => dispatch({ type: 'choose', i: 0 })}>Дальше</Button>
+          {quest.type === 'fork' ? <>
+            <Button className="primary" onClick={() => dispatch({ type: 'choose', i: 0 })}>
+              Зажечь маяк и открыть тропу
+            </Button>
+            <Button onClick={() => dispatch({ type: 'choose', i: 1 })}>
+              Отдать свет и проводить совёнка
+            </Button>
+          </> : <Button className="primary" onClick={() => dispatch({ type: 'choose', i: 0 })}>Дальше</Button>}
         </section>}
         {state.phase === 'challenge' && state.challenge && quest.type === 'pattern' && (
           <PatternChallenge
@@ -215,7 +232,7 @@ export function WorldPlayer(props: Props) {
             onClose={() => dispatch({ type: 'close' })}
           />
         )}
-        {state.phase === 'end' && <Victory {...props} reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
+        {state.phase === 'end' && <Victory {...props} ending={state.ending} reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
         {panel === 'exit' && <section className="forest-panel stack">
           <Title>Выйти из игры?</Title>
           <p>При следующем запуске путь начнётся заново.</p>

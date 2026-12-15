@@ -8,6 +8,9 @@ export type WorldNpc = Point & { id: string, name: string, facing: Direction, li
 export type WorldObjectKind = 'item' | 'resource' | 'gate' | 'sign' | 'target' | 'sparkle'
 export type WorldObject = Point & { id: string, kind: WorldObjectKind, label: string }
 export type WorldQuest =
+  | { type: 'cache', targetId: string, star: 0, text: string, hint: string }
+  | { type: 'fork', npcId: string, objectId: string, beaconId: string, star: 1, text: string, hint: string }
+  | { type: 'trail', gateId: string, targetId: string, beaconEnd: string, owlEnd: string, star: 1, text: string, hint: string }
   | { type: 'voyage', raftId: string, targetId: string, star: 0 | 1, text: string, hint: string }
   | { type: 'collect', objectIds: string[], star: 0 | 1, text: string, hint: string }
   | { type: 'talk', npcId: string, star: 0 | 1, text: string, hint: string }

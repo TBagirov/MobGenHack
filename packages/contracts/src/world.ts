@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Point, WorldMap } from '../../../spec/v3'
+import type { GameV3, Point, WorldMap } from '../../../spec/v3'
 import type { Idea, Theme } from '../../../spec/v1'
 import { IdeaSchema, art, text } from './idea'
 
@@ -18,7 +18,9 @@ export const worldThemes: readonly Theme[] = [
 ]
 
 export const compass = { id: 'find', label: 'Найти компас' } as const
+export const forestLight = { id: 'find', label: 'Найти лесной огонёк' } as const
 export function extraGoals(themeId: string): Theme['goals'] {
+  if (themeId === 'forest') return [forestLight]
   return themeId === 'ocean' ? [compass] : []
 }
 
@@ -71,6 +73,16 @@ export const WorldNpcSchema = z.strictObject({
 })
 const questText = { star: z.union([z.literal(0), z.literal(1)]), text: text(6, 160), hint: text(3, 90) }
 export const WorldQuestSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...questText, type: z.literal('cache'), targetId: z.string().min(1), star: z.literal(0) }),
+  z.strictObject({
+    ...questText, type: z.literal('fork'), star: z.literal(1),
+    npcId: z.string().min(1), objectId: z.string().min(1), beaconId: z.string().min(1),
+  }),
+  z.strictObject({
+    ...questText, type: z.literal('trail'), star: z.literal(1),
+    gateId: z.string().min(1), targetId: z.string().min(1),
+    beaconEnd: text(4, 130), owlEnd: text(4, 130),
+  }),
   z.strictObject({ type: z.literal('voyage'), raftId: z.string().min(1), targetId: z.string().min(1), ...questText }),
   z.strictObject({ type: z.literal('collect'), objectIds: z.array(z.string().min(1)).min(1), ...questText }),
   z.strictObject({ type: z.literal('talk'), npcId: z.string().min(1), ...questText }),
@@ -104,6 +116,11 @@ export const reachable = (map: WorldMap, from: Point, passable = isWalkable): Se
   }
   return found
 }
+export function canAddCache(game: GameV3) {
+  return game.quests.length < 8 && game.objects.length < 40 &&
+    !game.quests.some(q => q.type === 'cache' || q.type === 'voyage')
+}
+
 export const GameV3Schema = z.strictObject({
   schemaVersion: z.literal(3),
   idea: IdeaSchema,
@@ -157,6 +174,25 @@ export const GameV3Schema = z.strictObject({
       invalid('Нельзя подойти к объекту')
   }
   const kinds = new Map(objects.map((o) => [o.id, o.kind]))
+  const cache = game.quests[0]?.type === 'cache' ? game.quests[0] : undefined
+  if (game.quests.slice(1).some(q => q.type === 'cache') ||
+    (cache && game.quests.some(q => (q.type === 'build' && q.placeIds.includes(cache.targetId)) ||
+      (q.type === 'fork' && q.beaconId === cache.targetId) ||
+      (q.type === 'trail' && q.targetId === cache.targetId))))
+    invalid('Тайник должен быть отдельной целью в начале игры')
+  const fork = game.quests.find(q => q.type === 'fork')
+  const trail = game.quests.find(q => q.type === 'trail')
+  if (fork || trail) {
+    const light = game.quests.at(-3)
+    const gate = objects.find(o => o.id === trail?.gateId)
+    if (game.art !== 'forest' || !fork || !trail || game.quests.length !== (cache ? 4 : 3) ||
+      game.quests.at(-2) !== fork || game.quests.at(-1) !== trail ||
+      light?.type !== 'collect' || light.star !== 1 || light.objectIds.length !== 1 ||
+      light.objectIds[0] !== fork.objectId || kinds.get(fork.beaconId) !== 'target' ||
+      fork.beaconId === trail.targetId || !gate || gate.kind !== 'gate' ||
+      !walks.has(key(gate)) || trail.beaconEnd === trail.owlEnd)
+      invalid('Нужны огонёк, совёнок, маяк, проход и два разных финала')
+  }
   const gathered = new Set<string>()
   const inventory = new Set<string>()
   for (const q of game.quests) {

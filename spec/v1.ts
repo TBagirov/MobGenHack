@@ -28,6 +28,7 @@ export type ParseRequest = { text: string }
 export type Interpretation = { idea: Idea, needsReview: boolean }
 export type GenerationRequest = {
   idea: Idea
+  edit?: 'addCache'
   baseVersionId?: Id
   mode: 'auto' | 'rules'
   requestId: Id

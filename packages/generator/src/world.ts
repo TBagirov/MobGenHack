@@ -1,42 +1,8 @@
-import { compass, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
-import { initial, route, step } from '@iskra/engine'
+import { compass, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
+import { canWin } from './pilot'
+import { lightPlan } from './light'
+export { canWin } from './pilot'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
-
-// Одна итерация — путь до следующего действия или один ответ.
-export function canWin(game: GameV3) {
-  let state = initial(game)
-  let budget = game.quests.length
-  for (const q of game.quests) {
-    if (q.type === 'collect') budget += q.objectIds.length - 1
-    if (q.type === 'build') budget += q.placeIds.length - 1
-    if (q.type === 'voyage') budget += 2 // Посадка и высадка до открытия тайника.
-    if (q.type === 'talk') budget += game.npcs.find((n) => n.id === q.npcId)?.lines.length ?? 0
-    if (q.type === 'pattern') budget += q.sequence.length
-  }
-  while (budget-- > 0 && state.phase !== 'end') {
-    if (state.phase === 'dialogue') {
-      state = step(game, state, { type: 'choose', i: 0 })
-      continue
-    }
-    if (state.phase === 'challenge') {
-      const q = game.quests[state.questIndex]
-      if (q.type !== 'pattern' || !state.challenge) return false
-      state = step(game, state, { type: 'challenge', input: q.sequence[state.challenge.position] })
-      continue
-    }
-    const path = route(game, state)
-    if (!path) return false
-    for (const dir of path) {
-      const moved = step(game, state, { type: 'move', dir })
-      if (moved === state) return false
-      state = moved
-    }
-    const next = step(game, state, { type: 'interact' })
-    if (next === state) return false
-    state = next
-  }
-  return state.result === 'win'
-}
 
 function seededRandom(seed: string) {
   let hash = 2166136261
@@ -88,6 +54,8 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
     intro: `${idea.heroName} выходит на поляну. Задача: ${idea.mission}`,
   }
   const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestLight.label)
+    return { ...world, ...lightPlan(point) }
   const talk: WorldQuest = {
     type: 'talk', npcId: owl.id, star: 1, text: 'Поговори с совой',
     hint: 'Подойди к сове у тропинки и нажми «Действие».',

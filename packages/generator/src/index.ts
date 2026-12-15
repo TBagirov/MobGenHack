@@ -14,6 +14,7 @@ import { freePlan } from './free'
 import { parseIdea } from './parse'
 import { buildWorld } from './world'
 export { buildWorld, canWin } from './world'
+export { addCache } from './cache'
 export { heroes } from './parse'
 export function loadThemes(dir: URL) {
   const packs = readdirSync(dir)
