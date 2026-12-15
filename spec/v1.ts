@@ -158,5 +158,5 @@ export interface Generator {
   themes(): Theme[]
   parse(text: string): Interpretation
   build(idea: Idea, mode: GenerationRequest['mode'], seed: string, signal: AbortSignal,
-    format?: GenerationRequest['format']): Promise<{ game: Game, source: Draft['source'] }>
+    format?: GenerationRequest['format'], baseMap?: import('./v3').WorldMap): Promise<{ game: Game, source: Draft['source'] }>
 }
