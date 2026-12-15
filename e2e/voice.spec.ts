@@ -62,6 +62,12 @@ test('отмена, сворачивание и отказ разрешения 
     await page.getByText('Сказать идею').click()
     await expect(page.getByRole('alert')).toContainText('микрофон')
     expect(requests).toEqual([])
+    await press(page, 'Миры')
+    await press(page, 'Океан')
+    await press(page, 'Найти компас')
+    await expect(page.locator('.idea-preview')).toContainText('ищет компас в океане')
+    await expect(page.getByRole('button', { name: 'Создать игру' })).toBeEnabled()
+    await press(page, 'Старые игры')
     // дефолтная студия — лесная история с интерактивной первой сценой;
     // для проверки формы выбора переключиться на чисто-выборочную цель
     await press(page, 'Найти волшебный орех')

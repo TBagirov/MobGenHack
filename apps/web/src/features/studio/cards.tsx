@@ -1,4 +1,4 @@
-import { Check, Shuffle } from 'lucide-react'
+import { BookOpen, Check, Cloud, Orbit, Shuffle, Trees, Waves } from 'lucide-react'
 import { extraGoals, type Catalog, type Idea, type Theme } from '@iskra/contracts'
 import { Friend, Illustration } from '../../art'
 import { Button } from '../../ui'
@@ -8,6 +8,45 @@ type Props = {
   readonly heroes: Catalog['heroes']
   readonly idea: Idea
   readonly update: (patch: Partial<Idea>) => void
+}
+
+export function pickTheme(theme: Theme): Pick<Idea, 'themeId' | 'goal' | 'world' | 'mission'> {
+  const first = theme.goals[0]
+  return { themeId: theme.id, world: theme.title, goal: first.id, mission: first.label }
+}
+
+const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: BookOpen }
+
+export function BookCards({ worlds, heroes, idea, update }: Props) {
+  const theme = worlds.find(t => t.id === idea.themeId)
+  return <>
+    <h2 id="studio-world">Где?</h2>
+    <fieldset className="worlds" aria-labelledby="studio-world">
+      {worlds.map(t => {
+        const Icon = icons[t.art]
+        return <Button key={t.id} aria-pressed={theme === t} onClick={() => update(pickTheme(t))}>
+          <Icon />
+          {t.title}
+        </Button>
+      })}
+    </fieldset>
+    <h2 id="studio-hero">Кто?</h2>
+    <fieldset className="row heroes" aria-labelledby="studio-hero">
+      {heroes.map(h => <Button key={h.id} aria-pressed={idea.hero === h.id}
+        onClick={() => update({ hero: h.id, heroName: h.label })}>
+        {h.label}
+      </Button>)}
+    </fieldset>
+    <h2 id="studio-mission">Что сделать?</h2>
+    <fieldset className="stack" aria-labelledby="studio-mission">
+      {theme?.goals.map(g => <Button key={g.id} className="mission"
+        aria-pressed={idea.mission === g.label}
+        onClick={() => update({ goal: g.id, mission: g.label })}>
+        {idea.mission === g.label && <Check />}
+        {g.label}
+      </Button>)}
+    </fieldset>
+  </>
 }
 
 export function WorldCards({ worlds, heroes, idea, update }: Props) {
@@ -37,9 +76,8 @@ export function WorldCards({ worlds, heroes, idea, update }: Props) {
     </div>
     <fieldset className="worlds" aria-labelledby="studio-world">
       {worlds.map(t => {
-        const [first] = t.goals
         return <Button key={t.id} aria-pressed={theme === t} onClick={() => {
-          if (t !== theme) update({ world: t.title, themeId: t.id, goal: first.id, mission: first.label })
+          if (t !== theme) update(pickTheme(t))
         }}>
           <Illustration art={t.art} hero={idea.hero} />
           {t.title}
@@ -63,11 +101,20 @@ export function WorldCards({ worlds, heroes, idea, update }: Props) {
   </>
 }
 
-const summary = (idea: Idea) => `${idea.heroName} · ${idea.world} · ${idea.mission}`
+export function summary({ heroName, mission, themeId, world }: Idea) {
+  const action = mission
+    .replace(/^Найти /iu, 'ищет ')
+    .replace(/^Помочь /iu, 'помогает ')
+    .replace(/^Зажечь /iu, 'зажигает ')
+    .replace(/^Собрать /iu, 'собирает ')
+  const place = themeId === 'forest' ? 'в лесу' : themeId === 'ocean' ? 'в океане' : ''
+  if (!place || action === mission) return `${heroName} · ${world} · ${mission}`
+  return `${heroName} ${action} ${place}.`
+}
 
 export function Preview({ idea, original }: { readonly idea: Idea; readonly original?: Idea }) {
   return <div className="idea-preview" aria-live="polite">
     {original && <p><b>Было:</b> {summary(original)}</p>}
-    <p>{original && <b>Станет: </b>}{summary(idea)}</p>
+    <p>{original && <b>Стало: </b>}{summary(idea)}</p>
   </div>
 }

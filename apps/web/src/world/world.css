@@ -65,11 +65,17 @@
   bottom: 12px;
   right: 10px;
   background: #ffdf97;
-  min-height: 62px;
-  width: min(120px, 34%);
-  font-size: 1rem;
+  height: 68px;
+  width: 72px;
+  border-radius: 22px;
+  color: #16392f;
 }
-.forest-action.near { background: #ffd04f; outline: 3px solid white; }
+.forest-action svg { width: 44px; height: 44px; }
+.forest-action.near {
+  background: #ffd04f;
+  box-shadow: 0 3px #224936, 0 0 0 4px white;
+}
+.forest-action:focus-visible { outline: 3px solid #16392f; outline-offset: 5px; }
 .forest-tools { flex-wrap: wrap; }
 .forest-tools button { flex: 1; padding-inline: 5px; }
 .forest-pad button:first-child { grid-column: 2; }

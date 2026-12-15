@@ -1,23 +1,19 @@
 import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Feather, Sparkles, Trees, Orbit, Waves, Cloud, BookOpen } from 'lucide-react'
-import { extraGoals, supportsWorld, worldMission, worldThemes, type StudioProps, type Idea, type Theme, type GenerationRequest } from '@iskra/contracts'
-import { Preview, WorldCards } from './cards'
+import { Feather, Sparkles, BookOpen } from 'lucide-react'
+import { extraGoals, supportsWorld, worldMission, worldThemes, type StudioProps, type Idea, type GenerationRequest } from '@iskra/contracts'
+import { BookCards, pickTheme, Preview, summary, WorldCards } from './cards'
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
 import './studio.css'
 
-function pickTheme(theme: Theme): Pick<Idea, 'themeId' | 'goal' | 'world' | 'mission'> {
-  const first = theme.goals[0]
-  return { themeId: theme.id, world: theme.title, goal: first.id, mission: first.label }
-}
-const icons = { forest: Trees, space: Orbit, ocean: Waves, sky: Cloud, book: BookOpen }
 export function Studio({ catalog, api, base, initial, onReady, initialBook }: StudioProps & { initialBook?: boolean }) {
   const { heroes } = catalog
   const worlds = worldThemes.filter((world) => catalog.themes.some((t) => t.id === world.id))
   const [bookMode, setBookMode] = useState(!worlds.length || (base ? base.game.schemaVersion !== 3 : Boolean(initialBook)))
   const themes = bookMode ? catalog.themes : worlds
+  const Cards = bookMode ? BookCards : WorldCards
   const [idea, setIdea] = useState<Idea>(
     base?.game.idea ??
       initial ?? { ...pickTheme(themes[0]), hero: heroes[0].id, heroName: heroes[0].label },
@@ -131,7 +127,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
         {quickStart && (
           <div className="quick-start">
             <p>
-              {idea.world} · {idea.heroName} · {idea.mission}
+              {bookMode ? `${idea.world} · ${idea.heroName} · ${idea.mission}` : summary(idea)}
             </p>
             <fieldset disabled={busy || recording}>{start}</fieldset>
             {progress}
@@ -239,53 +235,8 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
                 </>
               )}
             </div>
-          ) : !bookMode ? (
-            <WorldCards worlds={worlds} heroes={heroes} idea={idea} update={update} />
           ) : (
-            <>
-              <h2 id="studio-world">{bookMode ? 'Где?' : 'Мир'}</h2>
-              <fieldset className="worlds" aria-labelledby="studio-world">
-                {themes.map((t) => {
-                  const Icon = icons[t.art]
-                  return (
-                    <Button
-                      key={t.id}
-                      aria-pressed={theme === t}
-                      onClick={() => update(pickTheme(t))}
-                    >
-                      <Icon />
-                      {t.title}
-                    </Button>
-                  )
-                })}
-              </fieldset>
-              <h2 id="studio-hero">Кто?</h2>
-              <fieldset className="row heroes" aria-labelledby="studio-hero">
-                {heroes.map((h) => (
-                  <Button
-                    key={h.id}
-                    aria-pressed={idea.hero === h.id}
-                    onClick={() => update({ hero: h.id, heroName: h.label })}
-                  >
-                    {h.label}
-                  </Button>
-                ))}
-              </fieldset>
-              <h2 id="studio-mission">{bookMode ? 'Что сделать?' : 'Цель'}</h2>
-              <fieldset className="stack" aria-labelledby="studio-mission">
-                {theme?.goals.map((g) => (
-                  <Button
-                    className="mission"
-                    key={g.id}
-                    aria-pressed={idea.mission === g.label}
-                    onClick={() => update({ goal: g.id, mission: g.label })}
-                  >
-                    {idea.mission === g.label && <Check />}
-                    {g.label}
-                  </Button>
-                ))}
-              </fieldset>
-            </>
+            <Cards worlds={themes} heroes={heroes} idea={idea} update={update} />
           )}
           {dirty && <ErrorNote error={error} />}
           {!quickStart && !bookMode && !dirty && !needsBook && (

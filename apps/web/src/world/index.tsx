@@ -5,6 +5,7 @@ import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
 import { PatternChallenge } from './pattern'
 import { drawWorld } from './render'
+import { questAction } from './actions'
 import './world.css'
 
 const arrows = { up: '↑', left: '←', down: '↓', right: '→' }
@@ -62,7 +63,7 @@ export function WorldPlayer(props: Props) {
   const path = useMemo(() => playing ? route(game, state) : undefined, [game, state, playing])
   const quest = game.quests[state.questIndex]
   const npc = quest.type === 'talk' ? game.npcs.find((n) => n.id === quest.npcId) : undefined
-  const actionLabel = quest.type === 'deliver' && path?.length === 0 ? 'Передать' : 'Действие'
+  const action = questAction(game, quest)
   useEffect(() => {
     if (previousPhase.current === 'challenge' && playing)
       actionButton.current?.focus({ preventScroll: true })
@@ -138,8 +139,10 @@ export function WorldPlayer(props: Props) {
         {playing && <>
           <div className="forest-guide" role="status">
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
-            {panel === 'hint' && <div>{quest.hint}</div>}
-            {path?.length ? `${arrows[path[0]]} До цели: ${path.length}` : `Цель рядом · ${actionLabel}`}
+            {panel === 'hint' && <div>{action ? quest.hint.replace('«Действие»', `«${action.label}»`) : quest.hint}</div>}
+            {!path || !action ? 'Нет пути к цели' : path.length
+              ? `${arrows[path[0]]} До цели: ${path.length}`
+              : `Цель рядом · ${action.label}`}
           </div>
           <div className="forest-pad">
             {(['up', 'left', 'down', 'right'] as const).map((dir) =>
@@ -157,10 +160,14 @@ export function WorldPlayer(props: Props) {
               </Button>
             )}
           </div>
-          <Button ref={actionButton} className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
+          {action && <Button ref={actionButton} aria-label={action.label} title={action.label}
+            className={`forest-action ${path?.length === 0 ? 'near' : ''}`}
             onClick={() => { stop(); dispatch({ type: 'interact' }) }}>
-            {actionLabel}
-          </Button>
+            <svg aria-hidden="true" viewBox="0 0 48 48" stroke="currentColor" fill="none"
+              strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
+              {action.picture}
+            </svg>
+          </Button>}
         </>}
         {state.phase === 'dialogue' && npc && <section className="forest-panel stack">
           <Title>{npc.name}</Title>

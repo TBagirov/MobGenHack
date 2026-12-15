@@ -62,7 +62,7 @@ async function play(page: Page, game: GameV3, touch: boolean) {
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
   if (touch) {
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
-    for (const name of ['Вверх', 'Влево', 'Вниз', 'Вправо', 'Действие']) {
+    for (const name of ['Вверх', 'Влево', 'Вниз', 'Вправо', 'Взять']) {
       await expect(button(page, name)).toBeInViewport({ ratio: 1 })
       const box = await button(page, name).boundingBox()
       expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(48)
@@ -178,7 +178,7 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   await bag.click()
   await approach()
   await capture('raft-before')
-  await interact()
+  await interact('Построить')
   await expect(stars).toHaveText(/Звёзд:.*2/)
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Покажи плот китёнку' })).toBeVisible()

@@ -13,8 +13,15 @@ export function controls(page: Page, touch: boolean) {
     if (touch) await button(page, name).tap()
     else await page.keyboard.press(key)
   }
-  const interact = (name = 'Действие') => touch ? button(page, name).tap() : page.keyboard.press('e')
   const guide = page.getByRole('status')
+  async function interact(name = 'Взять') {
+    const action = button(page, name)
+    await expect(guide).toContainText(`Цель рядом · ${name}`)
+    await expect(action).toHaveText('')
+    await expect(action.locator('svg')).toBeVisible()
+    if (touch) await action.tap()
+    else await page.keyboard.press('e')
+  }
   const stars = page.locator('.forest-hud strong')
   const capture = (name: string) => page.screenshot({
     path: test.info().outputPath(`${touch ? 'phone' : 'desktop'}-${name}.png`),
@@ -28,7 +35,7 @@ export function controls(page: Page, touch: boolean) {
     throw Error('Указатель не привёл к цели')
   }
   async function talk(game: GameV3) {
-    await interact()
+    await interact('Поговорить')
     await expect(page.getByRole('heading', { name: 'Китёнок Буль' })).toBeVisible()
     for (const [index, line] of game.npcs[0].lines.entries()) {
       await expect(page.getByText(line)).toBeVisible()
@@ -59,15 +66,15 @@ export async function playPearl(page: Page, game: GameV3, touch: boolean) {
   await talk(game)
   await expect(stars).toHaveText(/Звёзд:.*1/)
   await expect(page.getByRole('heading', { name: 'Повтори узор волн' })).toBeVisible()
-  await interact()
+  await interact('Повторить узор')
   await expect(panel.getByRole('heading')).toBeFocused()
   await expect(panel.getByRole('listitem').locator('.sr')).toHaveText(pattern.sequence.map(i => names[i]))
   await expect(button(page, 'Вернуться на остров')).toBeVisible()
   await capture('waves')
   if (touch) {
     await button(page, 'Вернуться на остров').tap()
-    await expect(button(page, 'Действие')).toBeFocused()
-    await interact()
+    await expect(button(page, 'Повторить узор')).toBeFocused()
+    await interact('Повторить узор')
     await button(page, 'Начать повтор').tap()
     await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 320)
     for (const name of names) {

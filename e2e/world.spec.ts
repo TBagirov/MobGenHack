@@ -16,7 +16,7 @@ test.describe('Мобильный Лес', () => {
     for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1440, 900]]) {
       await page.setViewportSize({ width, height })
       await expect(page.locator('body')).toHaveJSProperty('scrollWidth', width)
-      for (const name of ['Вниз', 'Действие', 'Подсказка']) {
+      for (const name of ['Вниз', 'Поговорить', 'Подсказка']) {
         await expect(button(page, name)).toBeInViewport({ ratio: 1 })
       }
       for (const colorScheme of ['light', 'dark'] as const) {
@@ -31,7 +31,7 @@ test.describe('Мобильный Лес', () => {
     await page.mouse.down()
     await expect(page.getByRole('status')).toContainText('Цель рядом')
     await page.mouse.up()
-    await button(page, 'Действие').tap()
+    await button(page, 'Поговорить').tap()
     await expect(page.getByRole('heading', { name: 'Сова Луна' })).toBeVisible()
     await button(page, 'Дальше').tap()
     await button(page, 'Дальше').tap()
@@ -102,7 +102,7 @@ async function playForest(page: Page, game: GameV3, touch = false) {
       continue
     }
     const guide = await page.getByRole('status').innerText()
-    if (guide.includes('Цель рядом')) await button(page, 'Действие').click()
+    if (guide.includes('Цель рядом')) await button(page, guide.split(' · ')[1]).click()
     else {
       const key = keys[guide[0]]
       if (!key) throw Error(`Неизвестная подсказка: ${guide}`)
@@ -206,16 +206,16 @@ test('Лес: доставка сове и победа второго игро�
       if (touch) await press('Вниз')
       else await player.keyboard.press('ArrowDown')
     }
-    await press('Действие')
+    await press('Взять')
     await expect(player.getByRole('heading', { name: 'Найди фонарик: 0 из 1' })).toBeVisible()
     await expect(button(player, 'Рюкзак · 0')).toBeVisible()
     await expect(stars).toHaveText(/Звёзд:.*0/)
 
     await approach()
-    await press('Действие')
+    await press('Взять')
     await expect(player.getByRole('heading', { name: 'Отнеси фонарик сове' })).toBeVisible()
     await expect(button(player, 'Рюкзак · 1')).toBeVisible()
-    await press('Действие')
+    await press('Передать')
     await expect(stars).toHaveText(/Звёзд:.*1/)
     await approach()
     await expect(button(player, 'Передать')).toBeInViewport({ ratio: 1 })
@@ -225,7 +225,7 @@ test('Лес: доставка сове и победа второго игро�
     await expect(stars).toHaveText(/Звёзд:.*2/)
     await expect(button(player, 'Рюкзак · 0')).toBeVisible()
 
-    await press('Действие')
+    await press('Поговорить')
     await expect(player.getByText('Спасибо за фонарик! Теперь совёнок видит тропу.')).toBeVisible()
     await press('Дальше')
     await press('Дальше')
