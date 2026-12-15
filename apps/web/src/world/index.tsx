@@ -161,7 +161,8 @@ export function WorldPlayer(props: Props) {
         <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
       <div className="forest-map">
-        <canvas ref={canvas} aria-label={`Карта: ${game.intro}`} />
+        <canvas ref={canvas} aria-label={`Карта: ${game.intro}`}
+          data-cell={`${state.hero.x},${state.hero.y}`} data-raft={state.raft ?? 'ashore'} />
         {playing && <>
           <div className="forest-guide" role="status">
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}

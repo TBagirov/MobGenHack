@@ -188,6 +188,11 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   if (!c || game.quests[2].type !== 'voyage') throw Error('Нет переправы')
   const forward = c.launch.x > c.pier.x ? '→' : '←'
   const back = forward === '→' ? '←' : '→'
+  const at = async (point: { x: number; y: number }, raft: 'ashore' | 'sailing' | 'landed') => {
+    const canvas = page.locator('canvas')
+    await expect(canvas).toHaveAttribute('data-cell', `${point.x},${point.y}`)
+    await expect(canvas).toHaveAttribute('data-raft', raft)
+  }
   const frame = () => page.locator('canvas').evaluate(async (canvas: HTMLCanvasElement) => {
     await new Promise(requestAnimationFrame)
     return canvas.toDataURL()
@@ -210,9 +215,10 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   await bag.click()
   await approach()
   await capture('raft-before')
+  await at(c.pier, 'ashore')
   const shore = await frame()
   await press(forward)
-  expect((await frame()) === shore).toBe(true)
+  await at(c.pier, 'ashore')
   await interact('Построить')
   await expect(stars).toHaveText(/Звёзд:.*2/)
   await expect(button(page, 'Рюкзак · 0')).toBeVisible()
@@ -221,10 +227,10 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   await capture('raft-after')
   await interact('Сесть на плот')
   await expect(guide).toContainText('До цели: 3')
-  const afloat = await frame()
+  await at(c.launch, 'sailing')
   await press(back)
   await expect(guide).toContainText('До цели: 3')
-  expect((await frame()) === afloat).toBe(true)
+  await at(c.launch, 'sailing')
   await press('↑')
   await expect(guide).toContainText('До цели: 4')
   const rescue = button(page, 'К причалу')
@@ -234,6 +240,7 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
     await page.keyboard.press('Enter')
   }
   await expect(button(page, 'Сесть на плот')).toBeFocused()
+  await at(c.pier, 'ashore')
   await interact('Сесть на плот')
   await press(forward)
   await expect(guide).toContainText('До цели: 2')
@@ -243,8 +250,11 @@ async function playRaft(page: Page, game: GameV3, touch: boolean) {
   }
   await capture('raft-sailing')
   await approach()
+  await at(c.mooring, 'sailing')
   await press(forward)
+  await at(c.mooring, 'sailing')
   await interact('Высадиться')
+  await at(c.landing, 'landed')
   await expect(stars).toHaveText(/Звёзд:.*2/)
   await expect(guide).toContainText('До цели: 1')
   await approach()
