@@ -15,6 +15,7 @@ const story = {
 const phrase = 'Робот ищет звёздную карту в космосе'
 
 async function withModel(
+  page: Page,
   dbPath: string,
   reply: () => Promise<string>,
   run: (origin: string, db: Database.Database) => Promise<void>,
@@ -41,7 +42,14 @@ async function withModel(
         db.close()
       }
     } finally {
-      await app.close()
+      // Chromium после reload может оставить соединение без запроса.
+      // Завершаем клиент и освобождаем сокеты только у временного API этого теста.
+      try {
+        await page.close()
+      } finally {
+        app.server.closeAllConnections()
+        await app.close()
+      }
     }
   } finally {
     await model.close()
@@ -87,6 +95,7 @@ test('T05: неверные истории не записываются, пос
     '',
   ]
   await withModel(
+    page,
     info.outputPath('invalid.sqlite'),
     async () => broken.shift() ?? JSON.stringify(story),
     async (origin, db) => {
@@ -114,6 +123,7 @@ test('T06: после таймаута поздняя история не зам
   let calls = 0
   const late = pending.then(() => JSON.stringify(story))
   await withModel(
+    page,
     info.outputPath('timeout.sqlite'),
     () => {
       calls++
