@@ -54,6 +54,22 @@ const pearl = [
   '.w..............',
 ]
 const raftParts = new Map([
+  ['compass', [
+    '......kkkk......',
+    '.....kaaaak.....',
+    '...kkkttttkkk...',
+    '..ktawwwwwwatk..',
+    '.ktawwwwwrpwatk.',
+    '.kawwwwrrppwwak.',
+    '.ktwwwrrppwwwtk.',
+    '.ktwwwskpwwwwtk.',
+    '.ktwwsBBwwwwwtk.',
+    '.kawsBBwwwwwwak.',
+    '.ktawBwwwwwwatk.',
+    '..ktawwwwwwatk..',
+    '...kktaaaatkk...',
+    '.....kkkkkk.....',
+  ]],
   ['raft-planks', [
     '....ttttttttt...',
     '...tTTTTTTTat..',
@@ -184,7 +200,7 @@ export function paintRaftObject(ctx: CanvasRenderingContext2D,
     ctx.fillStyle = 'rgba(255, 221, 110, 0.26)'
     ctx.fillRect(px + 1, py + 1, 14, 14)
   }
-  sprite(ctx, pixels, px, py + (id === 'raft' ? 0 : 4))
+  sprite(ctx, pixels, px, py + (id === 'raft' || id === 'compass' ? 0 : 4))
   return true
 }
 

@@ -176,7 +176,11 @@ it('после перезапуска новый профиль видит сн�
   const { request, login, app } = start(path)
   const author = await login()
   const saved = []
-  for (const text of ['Лисёнок помогает совёнку вернуться в гнездо в лесу', 'Кот помогает китёнку в океане']) {
+  for (const text of [
+    'Лисёнок помогает совёнку вернуться в гнездо в лесу',
+    'Кот помогает китёнку в океане',
+    'Кот ищет компас в океане',
+  ]) {
     const idea = createGenerator().parse(text).idea
     const draft = await request('generations', author, { ...input(), idea, format: 'world' })
     expect(draft.statusCode).toBe(200)

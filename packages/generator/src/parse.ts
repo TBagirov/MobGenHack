@@ -1,4 +1,4 @@
-import type { Hero, Idea, Interpretation, ThemePack } from '@iskra/contracts'
+import { worldMission, type Hero, type Idea, type Interpretation, type ThemePack } from '@iskra/contracts'
 
 export const heroes: { id: Hero; label: string }[] = [
   { id: 'fox', label: 'Лисёнок' },
@@ -69,7 +69,7 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     )
   }
   const oceanMission = (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))) ||
-    (goal === 'find' && /^жемчужин[ау]$/u.test(fold(object))) ||
+    (goal === 'find' && /^(жемчужин[ау]|(потерянный )?компас)$/u.test(fold(object))) ||
     (goal === 'build' && fold(object) === 'плот')
   const pack = location
     ? location.includes(' ') && fold(location) !== 'небесном городе'
@@ -95,8 +95,8 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
   const exact = pack?.plans.find((p) => fold(p.label) === fold(mission))
   // Подсказываем известную цель, если диктовка оставила существительное в именительном падеже.
   const accusative = mission.replace(/([а-яё]{3,})а$/iu, '$1у').replace(/([а-яё]{3,})я$/iu, '$1ю')
-  const canonical =
-    exact ?? pack?.plans.find((p) => p.id === goal && fold(p.label) === fold(accusative))
+  const canonical = exact ?? worldMission(pack?.id ?? '', mission)
+    ?? pack?.plans.find((p) => p.id === goal && fold(p.label) === fold(accusative))
   const world = pack?.title ?? (location.length >= 2 ? customWorld(location) : 'Мир фантазии')
   const idea: Idea = {
     themeId: pack?.id ?? 'custom',

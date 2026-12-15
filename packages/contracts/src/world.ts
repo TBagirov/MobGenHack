@@ -17,8 +17,31 @@ export const worldThemes: readonly Theme[] = [
   ] },
 ]
 
-export function supportsWorld({ themeId, goal }: Idea) {
-  return worldThemes.some((theme) => theme.id === themeId && theme.goals.some((g) => g.id === goal))
+export const compass = { id: 'find', label: 'Найти компас' } as const
+export function extraGoals(themeId: string): Theme['goals'] {
+  return themeId === 'ocean' ? [compass] : []
+}
+
+const aliases: Record<string, readonly string[]> = {
+  'Помочь китёнку': ['помочь киту', 'помочь киту вернуться к стае', 'спасти китенка', 'спасти кита'],
+  'Помочь совёнку вернуться в гнездо': ['помочь совенку', 'спасти совенка'],
+  'Зажечь маяк': ['построить маяк', 'построить лесной маяк'],
+  'Собрать плот': ['построить плот'],
+  'Найти искры': ['найти три искры', 'собрать искры'],
+  [compass.label]: ['найти потерянный компас'],
+}
+
+export function worldMission(themeId: string, mission: string) {
+  const theme = worldThemes.find(t => t.id === themeId)
+  if (!theme) return
+  const fold = (s: string) => s.trim().toLowerCase().replaceAll('ё', 'е')
+  const name = fold(mission)
+  return [...theme.goals, ...extraGoals(themeId)].find(g =>
+    fold(g.label) === name || aliases[g.label]?.includes(name))
+}
+
+export function supportsWorld({ themeId, goal, mission }: Idea) {
+  return worldMission(themeId, mission)?.id === goal
 }
 
 const direction = z.enum(['up', 'down', 'left', 'right'])

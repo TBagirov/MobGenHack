@@ -1,4 +1,4 @@
-import { GameV3Schema, supportsWorld, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
+import { compass, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldQuest } from '@iskra/contracts'
 import { initial, route, step } from '@iskra/engine'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
 
@@ -198,6 +198,19 @@ function oceanGame(idea: Idea, seed: string): GameV3 {
     intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
   }
   const whale = { ...shallows, id: 'whale', name: ocean.name, facing }
+  if (worldMission(idea.themeId, idea.mission)?.label === compass.label) {
+    const plan = ocean.compass
+    const item = { ...reef, id: 'compass', kind: 'item' as const, label: plan.item }
+    return {
+      ...world, title: plan.title, winText: plan.winText,
+      objects: [item], npcs: [{ ...whale, lines: plan.lines }],
+      quests: [
+        { type: 'collect', objectIds: [item.id], star: 1, ...plan.collect },
+        { type: 'deliver', objectId: item.id, npcId: whale.id, star: 1, ...plan.deliver },
+        { type: 'talk', npcId: whale.id, star: 1, ...plan.talk },
+      ],
+    }
+  }
   if (idea.goal === 'build') {
     const build = ocean.build
     const materials = (['planks', 'rope', 'sail'] as const).map((part) => ({

@@ -6,3 +6,57 @@
 .studio-world-mode .worlds:has(> :only-child) {
   grid-template-columns: minmax(0, 1fr);
 }
+.studio-world-mode .world-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.world-header button { color: var(--primary); }
+.studio-world-mode .worlds button {
+  padding: 5px 5px 8px;
+  flex-direction: column;
+  gap: 6px;
+}
+.studio-world-mode .worlds .scene {
+  display: block;
+  width: 100%;
+  height: 74px;
+  border-radius: 12px;
+}
+.portraits {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr));
+}
+.portraits button { padding: 8px 4px; flex-direction: column; gap: 2px; }
+.portraits button svg { width: 56px; height: 56px; }
+.studio-world-mode .stack { gap: 8px; }
+.studio-world-mode .mission { padding-block: 8px; }
+.pick-mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+[aria-pressed="true"] .pick-mark { background: var(--primary); color: white; }
+.idea-preview { margin-top: 20px; }
+.idea-preview p { font-size: 1rem; }
+.idea-preview p + p { margin-top: 6px; color: var(--primary); }
+.studio-world-mode .studio-mode-switch { margin: 8px 0 0; }
+.studio-world-mode .tabs { margin-block: 12px; }
+@media (min-width: 851px) {
+  .studio-world-mode .art .scene {
+    height: min(100%, 88dvh);
+    position: sticky;
+    top: 0;
+  }
+  .studio-world-mode .art { background: var(--leaf); }
+  .studio-world-mode { overflow: clip; }
+}
+@media (max-width: 440px) {
+  .portraits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portraits button { flex-direction: row; gap: 4px; }
+  .portraits button svg { width: 38px; height: 38px; }
+}

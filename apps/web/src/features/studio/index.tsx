@@ -1,7 +1,8 @@
 import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Feather, Sparkles, Trees, Orbit, Waves, Cloud, BookOpen } from 'lucide-react'
-import { supportsWorld, worldThemes, type StudioProps, type Idea, type Theme, type GenerationRequest } from '@iskra/contracts'
+import { extraGoals, supportsWorld, worldMission, worldThemes, type StudioProps, type Idea, type Theme, type GenerationRequest } from '@iskra/contracts'
+import { Preview, WorldCards } from './cards'
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
@@ -22,7 +23,9 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       initial ?? { ...pickTheme(themes[0]), hero: heroes[0].id, heroName: heroes[0].label },
   )
   const theme = themes.find((t) => t.id === idea.themeId)
-  const [custom, setCustom] = useState(!theme?.goals.some((g) => g.label === idea.mission))
+  const [custom, setCustom] = useState(bookMode
+    ? !theme?.goals.some(g => g.label === idea.mission)
+    : !supportsWorld(idea))
   const [text, setText] = useState('')
   const [parsedText, setParsedText] = useState('')
   const [recording, setRecording] = useState(false)
@@ -87,8 +90,8 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       {needsBook && <p role="status">{theme
         ? `В мире «${theme.title}» пока нет такой цели. Выбери другую.`
         : base ? 'Выбери Лес или Океан.' : 'Этот мир доступен в «Книге».'}</p>}
-      {needsBook && theme?.goals.map((goal) => (
-        <Button key={goal.id} onClick={() => update({ goal: goal.id, mission: goal.label })}>
+      {needsBook && custom && theme && [...theme.goals, ...extraGoals(theme.id)].map((goal) => (
+        <Button key={goal.label} onClick={() => update({ goal: goal.id, mission: goal.label })}>
           {goal.label}
         </Button>
       ))}
@@ -175,7 +178,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
                 setParsedText('')
                 setError('')
                 setFallback(false)
-                if (!theme?.goals.some((g) => g.label === idea.mission))
+                if (bookMode ? !theme?.goals.some(g => g.label === idea.mission) : needsBook)
                   update(pickTheme(theme ?? themes[0]))
               }}
             >
@@ -192,7 +195,7 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
               <label>
                 Расскажи о приключении
                 <textarea
-                  placeholder="Кот ищет колокол в облаках"
+                  placeholder={bookMode ? 'Кот ищет колокол в облаках' : 'Кот ищет компас в океане'}
                   maxLength={160}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
@@ -226,12 +229,18 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
                     <input
                       maxLength={80}
                       value={idea.mission}
-                      onChange={(e) => update({ mission: e.target.value })}
+                      onChange={(e) => {
+                        const mission = e.target.value
+                        const goal = !bookMode && worldMission(idea.themeId, mission)
+                        update(goal ? { mission, goal: goal.id } : { mission })
+                      }}
                     />
                   </label>
                 </>
               )}
             </div>
+          ) : !bookMode ? (
+            <WorldCards worlds={worlds} heroes={heroes} idea={idea} update={update} />
           ) : (
             <>
               <h2 id="studio-world">{bookMode ? 'Где?' : 'Мир'}</h2>
@@ -279,6 +288,9 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
             </>
           )}
           {dirty && <ErrorNote error={error} />}
+          {!quickStart && !bookMode && !dirty && !needsBook && (
+            <Preview idea={idea} original={base?.game.idea} />
+          )}
           {!quickStart && start}
         </fieldset>
         {!quickStart && progress}

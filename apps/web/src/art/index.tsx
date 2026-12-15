@@ -53,7 +53,7 @@ function Fox() {
     </g>
   )
 }
-function Friend({ hero }: { hero: Hero }) {
+export function Friend({ hero }: { hero: Hero }) {
   if (hero === 'fox') return <Fox />
   const robot = hero === 'robot',
     owl = hero === 'owl'
