@@ -3,6 +3,7 @@ import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
 import { initial, route, step, targets, type WorldAction, type WorldState } from '@iskra/engine'
 import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
+import { MoodNarrator, moodRootProps } from '../mood'
 import { CatchChallenge } from './catch'
 import { PatternChallenge } from './pattern'
 import { drawWorld } from './render'
@@ -174,7 +175,7 @@ export function WorldPlayer(props: Props) {
     }
   }, [playing, quest.type, state.phase, stop, walk])
   return (
-    <section className="forest-game">
+    <section className="forest-game" {...moodRootProps(game.mood)}>
       <div className="forest-hud">
         <div>
           <small>{game.title} · v{props.revision} · {state.questIndex + 1} из {game.quests.length}</small>
@@ -182,6 +183,7 @@ export function WorldPlayer(props: Props) {
         </div>
         <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
+      <MoodNarrator mood={game.mood} />
       <div className="forest-map">
         <canvas ref={canvas} aria-label={`Карта: ${game.intro}`}
           data-cell={`${state.hero.x},${state.hero.y}`} data-raft={state.raft ?? 'ashore'} />

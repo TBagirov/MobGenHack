@@ -1,4 +1,4 @@
-import type { Art, Idea } from './v1'
+import type { Art, Idea, MoodId } from './v1'
 
 export type Point = { x: number, y: number }
 export type Direction = 'up' | 'down' | 'left' | 'right'
@@ -24,6 +24,7 @@ export type GameV3 = {
   schemaVersion: 3
   idea: Idea
   art: Art
+  mood?: MoodId
   title: string
   intro: string
   winText: string

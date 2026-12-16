@@ -13,6 +13,7 @@ import {
   type GenerationRequest,
 } from '@iskra/contracts'
 import { CachePreview } from './cache-preview'
+import { MoodWorkshop } from './mood-workshop'
 import { RouteBuilder } from './route-builder'
 import { BookCards, IdeaFields, pickTheme, Preview, summary, WorldCards } from './cards'
 import { message, RequestError } from '../../api/client'
@@ -45,6 +46,7 @@ export function Studio({ catalog, api, base, initial, onReady, onOpenDraft, init
   const [fallback, setFallback] = useState(false)
   const [cache, setCache] = useState(false)
   const [routeBuilder, setRouteBuilder] = useState(false)
+  const [moodWorkshop, setMoodWorkshop] = useState(false)
   const [choosing, setChoosing] = useState(Boolean(base || initial))
   const quickStart = !custom && !choosing
   const active = useRef<AbortController | null>(null)
@@ -54,6 +56,11 @@ export function Studio({ catalog, api, base, initial, onReady, onOpenDraft, init
     ? 'Сначала закончи работу с текстом идеи'
     : routeBase && !sameIdea(idea, routeBase.game.idea)
       ? 'Маршрут сохраняет идею версии. Чтобы взять новую идею, сначала создай новую версию'
+      : ''
+  const moodReason = dirty
+    ? 'Незаконченный текст: сначала заверши ввод идеи'
+    : base && !sameIdea(idea, base.game.idea)
+      ? 'Настроение сохраняет идею версии. Чтобы взять новую идею, сначала создай новую версию'
       : ''
   useEffect(() => () => active.current?.abort(), [])
   function update(patch: Partial<Idea>) {
@@ -112,6 +119,16 @@ export function Studio({ catalog, api, base, initial, onReady, onOpenDraft, init
       setError('')
     }}
   />
+  if (moodWorkshop && base) return <MoodWorkshop
+    api={api}
+    base={base}
+    onReady={onReady}
+    onOpenDraft={onOpenDraft}
+    onCancel={() => {
+      setMoodWorkshop(false)
+      setError('')
+    }}
+  />
   if (cache && base) return <CachePreview base={base} error={error} busy={busy}
     confirm={() => run('rules')} cancel={() => {
       setCache(false)
@@ -161,6 +178,24 @@ export function Studio({ catalog, api, base, initial, onReady, onOpenDraft, init
       </div>
       <section className="page">
         <Title>{base ? 'Изменить игру' : 'Придумай игру'}</Title>
+        {base && (
+          <div className="mood-entry stack">
+            <Button
+              className="mood-open"
+              disabled={busy || recording || Boolean(moodReason)}
+              aria-describedby={moodReason ? 'mood-entry-reason' : undefined}
+              onClick={() => {
+                setError('')
+                setFallback(false)
+                pending.current = null
+                setMoodWorkshop(true)
+              }}
+            >
+              <Sparkles />Настроение
+            </Button>
+            {moodReason && <p id="mood-entry-reason" role="status">{moodReason}</p>}
+          </div>
+        )}
         {base?.game.schemaVersion === 3 && canAddCache(base.game) && !dirty &&
           sameIdea(idea, base.game.idea) &&
           <Button disabled={busy || recording} onClick={() => { setError(''); setCache(true) }}>

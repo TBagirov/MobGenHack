@@ -214,3 +214,44 @@
   }
   .pattern-light span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
 }
+
+/* Mood overrides follow base surfaces so later declarations never lose specificity. */
+.forest-game[data-mood] {
+  color: var(--ink);
+}
+.forest-game[data-mood] .forest-action {
+  border-color: var(--primary);
+  box-shadow: 0 3px var(--primary);
+  color: var(--ink);
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-hud {
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-guide {
+  background: var(--ink);
+  color: var(--paper);
+}
+.forest-game[data-mood] .forest-map {
+  background: var(--leaf);
+}
+.forest-game[data-mood] .mood-narrator {
+  padding: 8px 12px;
+  font-size: 0.96rem;
+}
+.forest-game[data-mood] .forest-pad button {
+  border-color: var(--primary);
+  box-shadow: 0 3px var(--primary);
+  color: var(--ink);
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-tools button {
+  border-color: var(--line);
+}
+.forest-game[data-mood] .forest-action.near {
+  background: var(--star);
+  box-shadow: 0 3px var(--primary), 0 0 0 4px var(--paper);
+}

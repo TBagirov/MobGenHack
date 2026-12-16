@@ -5,6 +5,7 @@ import { WorldPlayer } from '../../world'
 import { initial, step } from '@iskra/engine'
 import { message } from '../../api/client'
 import { Illustration, SearchItemArt, SearchSceneBackdrop, AssemblyPieceArt, BridgeBackdrop } from '../../art'
+import { MoodNarrator, moodRootProps } from '../../mood'
 import { Button, Title, ErrorNote } from '../../ui'
 
 export function Player(props: PlayerProps) {
@@ -76,7 +77,7 @@ function BookPlayer({
   }
   const scene = state.phase === 'end' ? null : game.scenes[state.index]
   return (
-    <div className="book player">
+    <div className="book player" {...moodRootProps(game.mood)}>
       <div className="art">
         <Illustration art={game.art} hero={game.idea.hero} heroName={game.idea.heroName} />
       </div>
@@ -91,6 +92,7 @@ function BookPlayer({
             {state.stars} / 3
           </strong>
         </div>
+        <MoodNarrator mood={game.mood} />
         <Title key={state.phase === 'end' ? 'end' : state.index}>
           {state.phase === 'end'
             ? state.result === 'win'

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { GameV3, Point, WorldMap } from '../../../spec/v3'
 import type { Idea, Theme } from '../../../spec/v1'
 import { IdeaSchema, art, text } from './idea'
+import { MoodIdSchema } from './mood'
 
 // Доступные маршруты v3. Каталог «Книги» содержит также цели без игровой карты.
 export const worldThemes: readonly Theme[] = [
@@ -127,6 +128,7 @@ export const GameV3Schema = z.strictObject({
   schemaVersion: z.literal(3),
   idea: IdeaSchema,
   art,
+  mood: MoodIdSchema.optional(),
   title: text(3, 48),
   intro: text(6, 160),
   winText: text(4, 130),
