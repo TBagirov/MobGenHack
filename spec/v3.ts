@@ -20,6 +20,7 @@ export type WorldQuest =
   | { type: 'escort', npcId: string, targetId: string, star: 0 | 1, text: string, hint: string }
   | { type: 'maze', gateIds: string[], targetId: string, star: 0 | 1, text: string, hint: string }
   | { type: 'catch', objectId: string, attempts: number, star: 0 | 1, text: string, hint: string }
+  | { type: 'garden', objectIds: string[], placeIds: string[], star: 0 | 1, text: string, hint: string }
 export type GameV3 = {
   schemaVersion: 3
   idea: Idea

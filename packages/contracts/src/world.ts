@@ -20,9 +20,10 @@ export const worldThemes: readonly Theme[] = [
 export const compass = { id: 'find', label: 'Найти компас' } as const
 export const forestLight = { id: 'find', label: 'Найти лесной огонёк' } as const
 export const forestCatch = { id: 'find', label: 'Поймай искру' } as const
+export const coralGarden = { id: 'rescue', label: 'Оживи кораллы' } as const
 export function extraGoals(themeId: string): Theme['goals'] {
   if (themeId === 'forest') return [forestLight, forestCatch]
-  return themeId === 'ocean' ? [compass] : []
+  return themeId === 'ocean' ? [coralGarden, compass] : []
 }
 
 const aliases: Record<string, readonly string[]> = {
@@ -31,6 +32,7 @@ const aliases: Record<string, readonly string[]> = {
   'Зажечь маяк': ['построить маяк', 'построить лесной маяк'],
   'Собрать плот': ['построить плот'],
   'Найти искры': ['найти три искры', 'собрать искры'],
+  [coralGarden.label]: ['оживить кораллы', 'оживляет кораллы', 'оживи кораллы'],
   [compass.label]: ['найти потерянный компас'],
   [forestCatch.label]: ['поймать искру', 'поймай искру', 'догнать искру'],
 }
@@ -94,6 +96,14 @@ export const WorldQuestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('escort'), npcId: z.string().min(1), targetId: z.string().min(1), ...questText }),
   z.strictObject({ type: z.literal('maze'), gateIds: z.array(z.string().min(1)).min(1), targetId: z.string().min(1), ...questText }),
   z.strictObject({ type: z.literal('catch'), objectId: z.string().min(1), attempts: z.int().positive(), ...questText }),
+  z.strictObject({
+    type: z.literal('garden'),
+    objectIds: z.array(z.string().min(1)).min(1),
+    placeIds: z.array(z.string().min(1)).min(1),
+    ...questText,
+  }).refine((quest) => quest.objectIds.length === quest.placeIds.length, {
+    message: 'Для посадки нужны ресурс и место',
+  }),
 ])
 export const isWalkable = (tile: string): boolean => ['g', 'p', 'b', 'f'].includes(tile)
 export const isWater = (tile: string) => tile === 'w'
@@ -120,7 +130,7 @@ export const reachable = (map: WorldMap, from: Point, passable = isWalkable): Se
 }
 export function canAddCache(game: GameV3) {
   return game.quests.length < 8 && game.objects.length < 40 &&
-    !game.quests.some(q => q.type === 'cache' || q.type === 'voyage')
+    !game.quests.some(q => q.type === 'cache' || q.type === 'voyage' || q.type === 'garden')
 }
 
 export const GameV3Schema = z.strictObject({
@@ -215,6 +225,14 @@ export const GameV3Schema = z.strictObject({
       if (!unique(q.placeIds) || q.placeIds.some((id) => kinds.get(id) !== 'target')) invalid('Неверные места сборки')
       for (const need of q.needs) {
         if (need.count !== 1 || !inventory.delete(need.objectId)) invalid('Не хватает ресурсов для сборки')
+      }
+    }
+    if (q.type === 'garden') {
+      if (q.objectIds.length !== q.placeIds.length || !unique(q.objectIds) || !unique(q.placeIds))
+        invalid('Неверный набор посадок')
+      if (q.placeIds.some((id) => kinds.get(id) !== 'target')) invalid('Неверные места посадки')
+      for (const id of q.objectIds) {
+        if (kinds.get(id) === 'target' || !inventory.delete(id)) invalid('Собери ресурсы для посадки')
       }
     }
   }

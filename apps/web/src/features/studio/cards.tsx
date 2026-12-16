@@ -105,6 +105,7 @@ export function summary({ heroName, mission, themeId, world }: Idea) {
   const action = mission
     .replace(/^Найти /iu, 'ищет ')
     .replace(/^Помочь /iu, 'помогает ')
+    .replace(/^Оживи /iu, 'оживляет ')
     .replace(/^Зажечь /iu, 'зажигает ')
     .replace(/^Собрать /iu, 'собирает ')
   const place = themeId === 'forest' ? 'в лесу' : themeId === 'ocean' ? 'в океане' : ''

@@ -80,11 +80,15 @@ export function WorldPlayer(props: Props) {
     ? game.npcs.find(n => n.id === quest.npcId) : undefined
   const action = questAction(game, quest, state)
   const voyage = quest.type === 'voyage'
+  const gardenStatus = quest.type === 'garden'
+    ? `${quest.text}: ${state.progress} из ${quest.placeIds.length}`
+    : undefined
   const heading = quest.type === 'fork' && state.choice
     ? state.choice === 'beacon' ? 'Зажги маяк' : 'Передай огонёк совёнку'
     : quest.type === 'trail' && state.choice === 'beacon' ? 'Пройди через ворота на мосту'
-    : !voyage ? quest.text : state.raft === 'landed' ? 'Открой тайник'
+    : gardenStatus ?? (!voyage ? quest.text : state.raft === 'landed' ? 'Открой тайник'
     : state.raft === 'sailing' ? 'Плыви к флажку' : 'Плот готов! Садись'
+    )
   const hint = quest.type === 'fork' && state.choice
     ? state.choice === 'beacon' ? 'Иди к маяку у моста и зажги его.' : 'У Шуршика нажми «Передать».'
     : quest.type === 'trail' && state.choice === 'beacon' ? 'Маяк открыл ворота. Встань на светлый настил моста.'
@@ -185,14 +189,17 @@ export function WorldPlayer(props: Props) {
       <div className="forest-map">
         <canvas ref={canvas} aria-label={`Карта: ${game.intro}`}
           data-cell={`${state.hero.x},${state.hero.y}`} data-raft={state.raft ?? 'ashore'} />
-        {playing && <>
-          <div className="forest-guide" role="status">
+        {(playing || quest.type === 'garden') && <div className="forest-guide" role="status">
+          {gardenStatus && <span>{gardenStatus}{playing ? ' · ' : ''}</span>}
+          {playing && <>
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
             {panel === 'hint' && <div>{hint}</div>}
             {!path || !action ? 'Нет пути к цели' : path.length
               ? `${arrows[path[0]]} До цели: ${path.length}`
               : `Цель рядом · ${action.label}`}
-          </div>
+          </>}
+        </div>}
+        {playing && <>
           <div className="forest-pad">
             {(['up', 'left', 'down', 'right'] as const).map((dir) =>
               <Button key={dir} aria-label={labels[dir]}

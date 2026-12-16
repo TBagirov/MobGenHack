@@ -40,6 +40,7 @@ function play(game: GameV3, choice: 0 | 1) {
   for (const q of game.quests) {
     if (q.type === 'collect') budget += q.objectIds.length - 1
     if (q.type === 'build') budget += q.placeIds.length - 1
+    if (q.type === 'garden') budget += q.placeIds.length - 1
     if (q.type === 'voyage' || q.type === 'fork') budget += 2
     if (q.type === 'talk') budget += game.npcs.find(n => n.id === q.npcId)?.lines.length ?? 0
     if (q.type === 'pattern') budget += q.sequence.length

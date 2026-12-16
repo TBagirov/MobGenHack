@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { GameV3Schema, type Idea, isWalkable, reachable } from '@iskra/contracts'
+import { coralGarden, GameV3Schema, type Idea, isWalkable, reachable } from '@iskra/contracts'
 import { initial, route, step } from '@iskra/engine'
 import legacyWorlds from '../../../spec/worlds.json'
 import { buildWorld, canWin } from './world'
@@ -56,6 +56,7 @@ it('20 разных Лесов: погоня за искрой проходим�
 const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }
 const pearlIdea: Idea = { ...oceanIdea, goal: 'find', mission: 'Найти жемчужину' }
 const raftIdea: Idea = { ...oceanIdea, goal: 'build', mission: 'Собрать плот' }
+const coralIdea: Idea = { ...oceanIdea, mission: coralGarden.label }
 it('20 Океанов: четыре цели проходимы, меняются маршрут и задания, острова сохраняются', () => {
   const maps = new Set<string>()
   const patterns = new Set<string>()
@@ -118,6 +119,81 @@ it('20 Океанов: четыре цели проходимы, меняютс�
   expect(maps.size).toBe(20)
   expect(patterns.size).toBeGreaterThan(1)
   expect(() => buildWorld({ ...raftIdea, themeId: 'space', world: 'Космос' }, 'test')).toThrow('GEN_INVALID')
+})
+
+it('20 Океанов: сад из трёх ростков и грядок детерминирован, достижим и сходится автопилотом', () => {
+  for (let i = 0; i < 20; i++) {
+    const seed = `seed-${i}`
+    const base = buildWorld(oceanIdea, seed)
+    const game = GameV3Schema.parse(buildWorld(coralIdea, seed))
+    expect(buildWorld(coralIdea, seed)).toEqual(game)
+    expect(game.map).toEqual(base.map)
+    expect(game.start).toEqual(base.start)
+    expect(game.hero).toEqual(base.hero)
+    expect(game.quests.map((quest) => quest.type)).toEqual(['talk', 'collect', 'garden'])
+    expect(game.objects.filter((object) => object.kind === 'resource')).toHaveLength(3)
+    expect(game.objects.filter((object) => object.kind === 'target')).toHaveLength(3)
+    expect(game.objects.map((object) => object.id)).toEqual([
+      'coral-sprout-0',
+      'coral-sprout-1',
+      'coral-sprout-2',
+      'coral-bed-0',
+      'coral-bed-1',
+      'coral-bed-2',
+    ])
+    const cells = new Set(game.objects.map((object) => `${object.x},${object.y}`))
+    expect(cells.size).toBe(6)
+    const blocked = new Set([game.hero, ...game.npcs].map((point) => `${point.x},${point.y}`))
+    const walks = reachable(game.map, game.start)
+    for (const object of game.objects) {
+      const key = `${object.x},${object.y}`
+      expect(walks.has(key)).toBe(true)
+      expect(blocked.has(key)).toBe(false)
+      expect(game.map.tiles[object.y * game.map.width + object.x]).toMatch(/[gp]/)
+    }
+    expect(canWin(game)).toBe(true)
+    const disconnected = { ...game.map, tiles: game.map.tiles.replaceAll('b', 'w') }
+    expect(canWin({ ...game, map: disconnected })).toBe(false)
+
+    const pearl = buildWorld(pearlIdea, seed)
+    const edited = buildWorld(coralIdea, seed, pearl.map)
+    expect(edited.map).toEqual(pearl.map)
+    expect(buildWorld(coralIdea, seed, edited.map)).toEqual(edited)
+    expect(canWin(edited)).toBe(true)
+  }
+})
+
+it('сад расходует ростки по одному, показывает три победы грядок и даёт звезду на третьей', () => {
+  const game = buildWorld(coralIdea, 'coral-flow')
+  const garden = game.quests[2]
+  if (garden.type !== 'garden') throw Error('Нет задания сада')
+  let state = initial(game)
+  const approach = () => {
+    const path = route(game, state)
+    if (!path) throw Error('Цель недоступна')
+    for (const dir of path) state = step(game, state, { type: 'move', dir })
+  }
+  approach()
+  state = step(game, state, { type: 'interact' })
+  while (state.phase === 'dialogue')
+    state = step(game, state, { type: 'choose', i: 0 })
+  for (let i = 0; i < 3; i++) {
+    approach()
+    state = step(game, state, { type: 'interact' })
+    expect(state.inventory).toHaveLength(i + 1)
+  }
+  expect(state).toMatchObject({ questIndex: 2, stars: 2, progress: 0, phase: 'play' })
+  for (let planted = 0; planted < 3; planted++) {
+    const before = new Set(Object.entries(state.flags).filter(([, value]) => value).map(([id]) => id))
+    approach()
+    state = step(game, state, { type: 'interact' })
+    expect(state.progress).toBe(planted + 1)
+    expect(state.inventory).toHaveLength(2 - planted)
+    expect(garden.placeIds.filter((id) => state.flags[id] && !before.has(id))).toHaveLength(1)
+    if (planted < 2) expect(state.phase).toBe('play')
+  }
+  expect(state).toMatchObject({ phase: 'end', result: 'win', stars: 3, progress: 3, inventory: [] })
+  expect(step(game, state, { type: 'interact' })).toBe(state)
 })
 
 it('жемчужина недоступна до диалога и узора, после сброса её нужно найти заново', () => {

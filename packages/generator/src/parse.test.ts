@@ -54,3 +54,25 @@ it.each([
     needsReview: false,
   })
 })
+
+it.each([
+  'Кот оживляет кораллы в океане',
+  'Кот хочет оживить кораллы в океане',
+  'Кот, оживи кораллы в океане',
+])('канонизирует океанский сад: %s', (phrase) => {
+  expect(gen.parse(phrase)).toMatchObject({
+    idea: { themeId: 'ocean', goal: 'rescue', mission: 'Оживи кораллы' },
+    needsReview: false,
+  })
+})
+
+it('не превращает оживление неизвестного объекта или кораллы в лесу в готовую миссию', () => {
+  expect(gen.parse('Кот оживляет цветы в океане')).toMatchObject({
+    idea: { themeId: 'ocean', mission: 'Оживить цветы' },
+    needsReview: true,
+  })
+  expect(gen.parse('Кот оживляет кораллы в лесу')).toMatchObject({
+    idea: { themeId: 'forest' },
+    needsReview: true,
+  })
+})
