@@ -1,3 +1,5 @@
+import type { ArchitectureGenerationRequest, ArchitectureView } from './architecture'
+
 /** Искра. Согласованный формат v1. Независим от React, Node, Zod и БД.
  * Типы экспортируются из @iskra/contracts. JSON проверять и во время исполнения. */
 export type Id = string // UUID v4
@@ -86,6 +88,7 @@ export type Draft = {
   source: 'rules' | 'ollama'
   game: Game
 }
+export type ArchitectureGenerationResult = { draft: Draft, architecture: ArchitectureView }
 export type Author = { id: Id, nickname: string }
 export type Card = {
   publicationId: Id
@@ -138,6 +141,8 @@ export interface Api {
   library(): Promise<Library>
   libraryGame(gameId: Id): Promise<LibraryGame>
   restore(versionId: Id, input: RestoreRequest): Promise<Draft>
+  architectureGenerate?(input: ArchitectureGenerationRequest, signal: AbortSignal): Promise<ArchitectureGenerationResult>
+  architectureView?(versionId: Id): Promise<ArchitectureView>
 }
 export type GameStep =
   | { phase: 'choice', index: 0 | 1 | 2, stars: number }
