@@ -124,6 +124,7 @@ function routeGame(base: GameV3, module: RouteModule, positions: RoutePositions)
     schemaVersion: 3,
     idea: base.idea,
     art: base.art,
+    ...(base.mood ? { mood: base.mood } : {}),
     title: `Маршрут: ${module.title}`,
     intro: `${base.idea.heroName} собирает новый путь через лес. Выбери свою середину маршрута.`,
     winText: 'Звезда маршрута найдена! Новый путь через лес открыт.',

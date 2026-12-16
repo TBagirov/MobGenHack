@@ -151,8 +151,7 @@ export function buildApp(options: Options) {
             input,
             gameId,
             options.timeout ?? 12000,
-            base?.game.schemaVersion === 3 && base.game.idea.themeId === idea.themeId
-              ? base.game : undefined,
+            base?.game,
           )
           return db.save(author, requestId, hash, {
             gameId,

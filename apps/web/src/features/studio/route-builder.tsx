@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   canBuildRoute,
   routeModules,
@@ -8,9 +8,9 @@ import {
   type Id,
   type RouteModuleId,
 } from '@iskra/contracts'
-import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, ErrorNote, Title } from '../../ui'
+import { useRevisionRequest, type RevisionPhase } from './revision-request'
 
 type Props = {
   readonly base: Draft
@@ -20,23 +20,8 @@ type Props = {
   readonly onOpenDraft?: (versionId: Id) => void
 }
 
-type PendingRoute = {
-  readonly moduleId: RouteModuleId
-  readonly body: GenerationRequest
-}
-
-type Phase =
-  | 'selecting'
-  | 'ready'
-  | 'pending'
-  | 'retryable'
-  | 'conflict-checking'
-  | 'conflict-newer'
-  | 'occupied'
-  | 'check-failed'
-
-const STANDARD_PHASES: readonly Phase[] = ['selecting', 'ready', 'retryable', 'pending']
-const LOCKED_MODULE_PHASES: readonly Phase[] = [
+const STANDARD_PHASES: readonly RevisionPhase[] = ['idle', 'retryable', 'pending']
+const LOCKED_MODULE_PHASES: readonly RevisionPhase[] = [
   'pending',
   'conflict-checking',
   'conflict-newer',
@@ -52,78 +37,23 @@ export function RouteBuilder(props: Props) {
 function RoutePlanner(props: Props & { readonly game: GameV3 }) {
   const { api, base, game, onCancel, onOpenDraft, onReady } = props
   const [selected, setSelected] = useState<RouteModuleId>()
-  const [phase, setPhase] = useState<Phase>('selecting')
-  const [pending, setPending] = useState<PendingRoute>()
-  const [error, setError] = useState('')
-  const [latestVersionId, setLatestVersionId] = useState<Id>()
-  const controller = useRef<AbortController | null>(null)
-  const mounted = useRef(true)
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-      controller.current?.abort()
-    }
-  }, [])
-
-  async function checkLatest() {
-    setPhase('conflict-checking')
-    setError('')
-    try {
-      const latest = await api.latestDraft(base.gameId)
-      if (!mounted.current) return
-      if (latest.versionId !== base.versionId) {
-        setLatestVersionId(latest.versionId)
-        setPhase('conflict-newer')
-      } else {
-        setPhase('occupied')
-      }
-    } catch (cause) {
-      if (!mounted.current) return
-      setError(message(cause))
-      setPhase('check-failed')
-    }
-  }
-
-  async function send(body: GenerationRequest, moduleId: RouteModuleId) {
-    const request = new AbortController()
-    controller.current?.abort()
-    controller.current = request
-    setPending({ moduleId, body })
-    setError('')
-    setPhase('pending')
-    try {
-      const draft = await api.generate(body, request.signal)
-      if (!request.signal.aborted && mounted.current) onReady(draft)
-    } catch (cause) {
-      if (request.signal.aborted || !mounted.current) return
-      if (cause instanceof RequestError && cause.code === 'CONFLICT') {
-        await checkLatest()
-        return
-      }
-      setError(message(cause))
-      setPhase('retryable')
-    }
-  }
+  const request = useRevisionRequest({ api, base, onReady, onOpenDraft })
+  const { phase, error } = request
 
   function choose(moduleId: RouteModuleId) {
     if (LOCKED_MODULE_PHASES.includes(phase)) return
     if (phase === 'retryable' && moduleId === selected) return
     setSelected(moduleId)
-    setPending(undefined)
-    setError('')
-    setLatestVersionId(undefined)
-    setPhase('ready')
+    request.reset()
   }
 
   function confirm() {
     if (!selected || phase === 'pending' || phase === 'conflict-checking') return
-    if (phase === 'retryable' && pending) {
-      void send(pending.body, pending.moduleId)
+    if (phase === 'retryable' && request.pending) {
+      request.retry()
       return
     }
-    if (phase !== 'ready' && phase !== 'selecting') return
+    if (phase !== 'idle' && phase !== 'retryable') return
     const body: GenerationRequest = {
       idea: game.idea,
       edit: { type: 'route', moduleId: selected },
@@ -132,13 +62,7 @@ function RoutePlanner(props: Props & { readonly game: GameV3 }) {
       mode: 'rules',
       format: 'world',
     }
-    void send(body, selected)
-  }
-
-  function openLatest() {
-    if (!latestVersionId) return
-    if (onOpenDraft) onOpenDraft(latestVersionId)
-    else window.location.assign(`/edit/${encodeURIComponent(latestVersionId)}`)
+    void request.send(body)
   }
 
   const chosen = routeModules.find((module) => module.id === selected)
@@ -256,10 +180,10 @@ function RoutePlanner(props: Props & { readonly game: GameV3 }) {
           )}
           {phase === 'conflict-checking' && <Button disabled>Проверяем версию…</Button>}
           {phase === 'conflict-newer' && (
-            <Button className="primary" onClick={openLatest}>Открыть актуальную версию</Button>
+            <Button className="primary" onClick={request.openLatest}>Открыть актуальную версию</Button>
           )}
           {(phase === 'occupied' || phase === 'check-failed') && (
-            <Button className="primary" onClick={() => void checkLatest()}>
+            <Button className="primary" onClick={() => void request.checkLatest()}>
               Проверить снова
             </Button>
           )}

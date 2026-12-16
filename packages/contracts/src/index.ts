@@ -2,8 +2,10 @@ import { z } from 'zod'
 import { IdeaSchema, art, text, hero, goal, theme } from './idea'
 import { GameV3Schema } from './world'
 import { RouteEditSchema } from './route'
+import { MoodEditSchema, MoodIdSchema } from './mood'
 export * from './world'
 export * from './route'
+export * from './mood'
 export { publicationShare, type PublicationShare, type PublicationShareSource } from './share'
 export { IdeaSchema, sameIdea } from './idea'
 export type * from '../../../spec/v1'
@@ -92,13 +94,19 @@ export const GameV1Schema = StorySchema.extend({
   schemaVersion: z.literal(1),
   idea: IdeaSchema,
   art,
+  mood: MoodIdSchema.optional(),
 })
-export const GameV2Schema = storyV2.extend({ schemaVersion: z.literal(2), idea: IdeaSchema, art })
+export const GameV2Schema = storyV2.extend({
+  schemaVersion: z.literal(2),
+  idea: IdeaSchema,
+  art,
+  mood: MoodIdSchema.optional(),
+})
 export const BookSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema])
 export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema, GameV3Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
-  edit: z.union([z.literal('addCache'), RouteEditSchema]).optional(),
+  edit: z.union([z.literal('addCache'), RouteEditSchema, MoodEditSchema]).optional(),
   baseVersionId: id.optional(),
   requestId: id,
   mode: z.enum(['auto', 'rules']),

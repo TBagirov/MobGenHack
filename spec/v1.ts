@@ -28,9 +28,12 @@ export type ParseRequest = { text: string }
 export type Interpretation = { idea: Idea, needsReview: boolean }
 export type RouteModuleId = 'pattern' | 'gift' | 'workshop'
 export type RouteEdit = { type: 'route', moduleId: RouteModuleId }
+export const moodIds = ['quiet', 'brave', 'mysterious'] as const
+export type MoodId = (typeof moodIds)[number]
+export type MoodEdit = { type: 'mood', moodId: MoodId }
 export type GenerationRequest = {
   idea: Idea
-  edit?: 'addCache' | RouteEdit
+  edit?: 'addCache' | RouteEdit | MoodEdit
   baseVersionId?: Id
   mode: 'auto' | 'rules'
   requestId: Id
@@ -75,8 +78,8 @@ export type StoryV2 = {
   scenes: [SearchScene | BuildScene, Scene, Scene]
   endings: { win: string, retry: string }
 }
-export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art }
-export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art }
+export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art, mood?: MoodId }
+export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art, mood?: MoodId }
 export type BookGame = GameV1 | GameV2
 export type Game = BookGame | import('./v3').GameV3
 export type Draft = {

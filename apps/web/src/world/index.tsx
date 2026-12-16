@@ -3,6 +3,7 @@ import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
 import { route, targets, type WorldAction, type WorldState } from '@iskra/engine'
 import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
+import { MoodNarrator, moodRootProps } from '../mood'
 import { CatchChallenge } from './catch'
 import { CoopBar, CoopHandoff, CoopOutcome } from '../features/player/coop'
 import type { JourneyController } from '../features/player/journey'
@@ -224,7 +225,7 @@ export function WorldPlayer(props: Props) {
     }
   }, [act, playing, quest.type, session.ready, state.phase, stop, walk])
   return (
-    <section className="forest-game">
+    <section className="forest-game" {...moodRootProps(game.mood)}>
       <CoopBar session={session} onStart={startCoop} finished={state.phase === 'end'} />
       <div className="forest-hud">
         <div>
@@ -237,6 +238,7 @@ export function WorldPlayer(props: Props) {
         </div>
         <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
+      <MoodNarrator mood={game.mood} />
       {clueObjects.length > 0 &&
         <p className="sr" role="status" aria-live="polite">{announcement}</p>}
       <div ref={map} className="forest-map">

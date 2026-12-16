@@ -293,3 +293,105 @@
   }
   .pattern-light span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
 }
+
+/* Mood overrides follow base surfaces so later declarations never lose specificity. */
+.forest-game[data-mood] {
+  color: var(--ink);
+}
+.forest-game[data-mood] :where(button:not(.primary):not(.plain)) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.forest-game[data-mood] :where(button:not(.primary):not(.plain)[aria-pressed="true"]) {
+  background: var(--leaf);
+  border-color: var(--primary);
+}
+.forest-game[data-mood] .forest-action {
+  border-color: var(--primary);
+  box-shadow: 0 3px var(--primary);
+  color: var(--ink);
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-hud {
+  padding: 8px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-hud strong {
+  background: var(--primary);
+  color: var(--mood-on-accent);
+}
+.forest-game[data-mood] .forest-guide {
+  background: var(--ink);
+  color: var(--paper);
+}
+.forest-game[data-mood] .forest-map {
+  background: var(--leaf);
+}
+.forest-game[data-mood] .mood-narrator {
+  padding: 8px 12px;
+  font-size: 0.96rem;
+}
+.forest-game[data-mood] .forest-pad button {
+  border-color: var(--primary);
+  box-shadow: 0 3px var(--primary);
+  color: var(--ink);
+  background: var(--paper);
+}
+.forest-game[data-mood] .forest-tools button {
+  border-color: var(--line);
+}
+.forest-game[data-mood] .forest-action.near {
+  background: var(--primary);
+  color: var(--mood-on-accent);
+  box-shadow: 0 3px var(--primary), 0 0 0 4px var(--paper);
+}
+.forest-game[data-mood] .forest-panel {
+  background: var(--paper);
+  color: var(--ink);
+}
+.forest-game[data-mood] .pattern-sequence li {
+  background: var(--light, var(--leaf));
+  color: var(--mood-pattern-ink);
+}
+.forest-game[data-mood] .pattern-buttons .pattern-light {
+  background: var(--light, var(--leaf));
+  color: var(--mood-pattern-ink);
+  border-color: var(--primary);
+}
+.forest-game[data-mood] :where(button:not(.primary):not(.plain)):focus-visible {
+  background: var(--leaf);
+  color: var(--ink);
+}
+.forest-game[data-mood] .forest-pad button:focus-visible {
+  background: var(--leaf);
+  color: var(--ink);
+}
+.forest-game[data-mood] .forest-tools button:focus-visible {
+  background: var(--leaf);
+  color: var(--ink);
+}
+.forest-game[data-mood] .pattern-buttons .pattern-light:not(:disabled):focus-visible {
+  background: var(--primary);
+  color: var(--mood-on-accent);
+}
+@media (hover: hover) {
+  .forest-game[data-mood] :where(button:not(.primary):not(.plain):not(:disabled)):hover {
+    background: var(--leaf);
+    color: var(--ink);
+  }
+  .forest-game[data-mood] .forest-pad button:not(:disabled):hover {
+    background: var(--leaf);
+    color: var(--ink);
+  }
+  .forest-game[data-mood] .forest-tools button:not(:disabled):hover {
+    background: var(--leaf);
+    color: var(--ink);
+  }
+  .forest-game[data-mood] .pattern-buttons .pattern-light:not(:disabled):hover {
+    background: var(--primary);
+    color: var(--mood-on-accent);
+  }
+}
