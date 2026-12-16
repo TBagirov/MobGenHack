@@ -10,6 +10,7 @@ const idea: Idea = {
 }
 const rescueIdea: Idea = { ...idea, goal: 'rescue', mission: 'Помочь совёнку вернуться в гнездо' }
 const catchIdea: Idea = { ...idea, goal: 'find', mission: 'Поймай искру' }
+const tracksIdea: Idea = { ...idea, goal: 'find', mission: 'Чей это след?' }
 
 it('20 разных Лесов: смена цели сохраняет карту и меняет порядок прохождения', () => {
   const maps = new Set<string>()
@@ -51,6 +52,43 @@ it('20 разных Лесов: погоня за искрой проходим�
     const impossible = { ...game, quests: [...game.quests.slice(0, -1), { ...quest, attempts: 1 }] }
     expect(canWin(impossible)).toBe(false)
   }
+})
+
+it('20 разных Лесов: расследование детерминировано, проходимо и опирается на три улики', () => {
+  const cases = new Set<string>()
+  const orders = new Set<string>()
+  for (let index = 0; index < 20; index += 1) {
+    const seed = `tracks-${index}`
+    const find = buildWorld(idea, seed)
+    const game = buildWorld(tracksIdea, seed)
+    expect(buildWorld(tracksIdea, seed)).toEqual(game)
+    expect(game.map).toEqual(find.map)
+    expect(game.start).toEqual(find.start)
+    expect(game.quests.map(({ type }) => type)).toEqual(['talk', 'investigate', 'identify'])
+    const investigated = game.quests[1]
+    const identify = game.quests[2]
+    if (investigated?.type !== 'investigate' || identify?.type !== 'identify') throw Error('Нет расследования')
+    expect(investigated.clues).toHaveLength(3)
+    expect(new Set(investigated.clues.map(({ objectId }) => objectId)).size).toBe(3)
+    expect(new Set(investigated.clues.map(({ mark }) => mark)).size).toBe(3)
+    const clueIds = investigated.clues.map(({ objectId }) => objectId)
+    expect(game.objects.filter(({ kind }) => kind === 'clue').map(({ id }) => id)).toEqual(clueIds)
+    expect(identify.variants).toHaveLength(3)
+    expect(identify.variants.every(({ basedOn }) => clueIds.includes(basedOn))).toBe(true)
+    expect(identify.variants.every(({ id, hint }) => id === identify.correctId || Boolean(hint))).toBe(true)
+    const correct = identify.variants.find(({ id }) => id === identify.correctId)
+    if (!correct) throw Error('Нет верной версии')
+    const basis = investigated.clues.find(({ objectId }) => objectId === correct.basedOn)
+    const object = game.objects.find(({ id }) => id === basis?.objectId)
+    expect(correct.basedOn).toBe('track-tail')
+    expect(object?.kind).toBe('clue')
+    expect(game.winText).toContain(correct.label.toLowerCase())
+    expect(canWin(game)).toBe(true)
+    cases.add(correct.id)
+    orders.add(identify.variants.map(({ id }) => id).join(','))
+  }
+  expect(cases.size).toBeGreaterThan(1)
+  expect(orders.size).toBeGreaterThan(1)
 })
 
 const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }

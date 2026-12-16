@@ -1,8 +1,45 @@
 import { expect, it } from 'vitest'
 import examples from '../../../spec/worlds.json'
-import { extraGoals, GameV3Schema, reachable, worldMission } from './index'
+import { canAddCache, extraGoals, GameV3Schema, reachable, worldMission } from './index'
 
 const sample = () => GameV3Schema.parse(examples[0])
+
+function tracksSample() {
+  const game = sample()
+  const [first, second, third] = game.objects
+  if (!first || !second || !third) throw Error('Нужны три объекта')
+  game.objects = [
+    { ...first, id: 'track-footprint', kind: 'clue', label: 'След на тропе' },
+    { ...second, id: 'track-tuft', kind: 'clue', label: 'Клочок на ветке' },
+    { ...third, id: 'track-tail', kind: 'clue', label: 'Отметка у травы' },
+  ]
+  game.quests = [
+    {
+      type: 'talk', npcId: 'owl', star: 1, text: 'Поговори с совой',
+      hint: 'Подойди к сове и нажми «Поговорить».',
+    },
+    {
+      type: 'investigate', star: 1, text: 'Осмотри три улики', hint: 'Ищи три разные улики.',
+      clues: [
+        { objectId: 'track-footprint', mark: 'footprint', observation: 'На тропе видны отпечатки лап.' },
+        { objectId: 'track-tuft', mark: 'tuft', observation: 'На ветке застрял клочок шерсти.' },
+        { objectId: 'track-tail', mark: 'tail', observation: 'В траве остался след хвоста.' },
+      ],
+    },
+    {
+      type: 'identify', star: 1, text: 'Выясни владельца следа', hint: 'Открой полевой блокнот.',
+      correctId: 'track-fox', explanation: 'Это был лис.',
+      variants: [
+        { id: 'track-fox', label: 'Лис', figure: 'fox', basedOn: 'track-tail' },
+        { id: 'track-cat', label: 'Кот', figure: 'cat', basedOn: 'track-footprint',
+          hint: 'У кота круглые отпечатки без когтей.' },
+        { id: 'track-owl', label: 'Сова', figure: 'owl', basedOn: 'track-tuft',
+          hint: 'У совы перья в пестринках.' },
+      ],
+    },
+  ]
+  return game
+}
 
 it('принимает предмет у берега и отклоняет тот же предмет в кольце воды', () => {
   const game = sample()
@@ -64,4 +101,47 @@ it('регистрирует «Поймай искру» среди лесных
   for (const phrase of ['Поймай искру', 'поймать искру', 'догнать искру'])
     expect(worldMission('forest', phrase)).toEqual({ id: 'find', label: 'Поймай искру' })
   expect(worldMission('ocean', 'Поймай искру')).toBeUndefined()
+})
+
+it('регистрирует расследование только в Лесу и распознаёт его формулировки', () => {
+  expect(extraGoals('forest')).toContainEqual({ id: 'find', label: 'Чей это след?' })
+  for (const phrase of [
+    'Чей это след?', 'найти следы', 'расследовать следы', 'распутать следы',
+    'разгадать следы', 'выяснить, чей это след',
+  ])
+    expect(worldMission('forest', phrase)).toEqual({ id: 'find', label: 'Чей это след?' })
+  expect(worldMission('ocean', 'Чей это след?')).toBeUndefined()
+})
+
+it('принимает полную цепочку расследования и не меняет прежние снимки', () => {
+  const game = tracksSample()
+  expect(GameV3Schema.safeParse(game).success).toBe(true)
+  expect(GameV3Schema.parse(examples[0]).quests.map(({ type }) => type)).toEqual([
+    'talk', 'collect', 'build',
+  ])
+  expect(canAddCache(game)).toBe(false)
+})
+
+it('отклоняет неполную цепочку, неверные ссылки и неверные версии без подсказки', () => {
+  const game = tracksSample()
+  const identify = game.quests[2]
+  const investigate = game.quests[1]
+  if (identify?.type !== 'identify' || investigate?.type !== 'investigate') throw Error('Нужна цепочка')
+  expect(GameV3Schema.safeParse({ ...game, quests: game.quests.slice(0, 2) }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [game.quests[0], investigate, {
+    ...identify, star: 0,
+  }] }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [game.quests[0], {
+    ...investigate,
+    clues: [investigate.clues[0], investigate.clues[0], investigate.clues[2]],
+  }, identify] }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, objects: game.objects.map((object, index) =>
+    index === 0 ? { ...object, kind: 'item' as const } : object) }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [game.quests[0], investigate, {
+    ...identify, variants: identify.variants.map((variant) =>
+      variant.id === 'track-cat' ? { ...variant, hint: undefined } : variant),
+  }] }).success).toBe(false)
+  expect(GameV3Schema.safeParse({ ...game, quests: [game.quests[0], investigate, {
+    ...identify, correctId: 'missing',
+  }] }).success).toBe(false)
 })

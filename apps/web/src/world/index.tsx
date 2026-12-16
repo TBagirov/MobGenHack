@@ -4,6 +4,7 @@ import { initial, route, step, targets, type WorldAction, type WorldState } from
 import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
 import { CatchChallenge } from './catch'
+import { FieldNotes } from './field-notes'
 import { PatternChallenge } from './pattern'
 import { drawWorld } from './render'
 import { questAction } from './actions'
@@ -17,9 +18,15 @@ const keys: Record<string, Direction> = {
 }
 type Props = PlayerProps & { game: GameV3 }
 
-function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit, reset, ending }: Props & { reset: () => void; ending?: string }) {
+function Victory(props: Props & { reset: () => void; ending?: string; confirmedClueId?: string }) {
+  const { game, revision, nickname, onPublish, onEdit, onRemix, onExit, reset, ending, confirmedClueId } = props
   const [status, setStatus] = useState<'ready' | 'confirm' | 'pending' | 'done'>('ready')
   const [error, setError] = useState('')
+  const investigation = game.quests.find(q => q.type === 'investigate')
+  const confirmedClue = investigation?.type === 'investigate'
+    ? investigation.clues.find(({ objectId }) => objectId === confirmedClueId) : undefined
+  const confirmedObject = confirmedClue
+    ? game.objects.find(({ id }) => id === confirmedClue.objectId) : undefined
   async function publish() {
     if (!onPublish) return
     setStatus('pending')
@@ -46,6 +53,11 @@ function Victory({ game, revision, nickname, onPublish, onEdit, onRemix, onExit,
         </svg>
       )}
       <p>{ending ?? game.winText}</p>
+      {confirmedClue && confirmedObject && (
+        <p className="field-confirmed" data-confirmed-clue={confirmedClue.objectId}>
+          Подтверждено уликой «{confirmedObject.label}»: {confirmedClue.observation}
+        </p>
+      )}
       {status === 'ready' ? <>
         {onPublish && <Button className="primary" onClick={() => setStatus('confirm')}>Опубликовать</Button>}
         {onEdit && <Button onClick={onEdit}>Изменить</Button>}
@@ -79,6 +91,8 @@ export function WorldPlayer(props: Props) {
   const npc = quest.type === 'talk' || quest.type === 'fork'
     ? game.npcs.find(n => n.id === quest.npcId) : undefined
   const action = questAction(game, quest, state)
+  const clueObjects = game.objects.filter(({ kind }) => kind === 'clue')
+  const observedClues = clueObjects.filter(({ id }) => state.flags[id]).map(({ id }) => id)
   const voyage = quest.type === 'voyage'
   const heading = quest.type === 'fork' && state.choice
     ? state.choice === 'beacon' ? 'Зажги маяк' : 'Передай огонёк совёнку'
@@ -91,8 +105,16 @@ export function WorldPlayer(props: Props) {
     : voyage && state.raft === 'landed' ? 'Подойди к сундуку и нажми «Открыть тайник».'
     : voyage && state.raft === 'sailing' ? 'Подплыви к флажку и нажми «Высадиться».'
     : quest.hint.replace('«Действие»', `«${action?.label ?? 'Действие'}»`)
+  const fieldMistake = state.phase === 'field' && quest.type === 'identify'
+    ? quest.variants.find(({ id }) => id === state.fieldMistake) : undefined
+  const announcement = state.phase === 'field'
+    ? fieldMistake ? `Не сходится. ${fieldMistake.hint ?? ''}` : 'Полевой блокнот открыт.'
+    : state.phase === 'end' && state.confirmedClueId
+      ? `Ответ подтверждён. ${state.ending ?? game.winText}`
+      : quest.type === 'investigate' ? `Осмотрено улик: ${state.progress} из ${quest.clues.length}.` : ''
   useEffect(() => {
-    if ((previousPhase.current === 'challenge' || previousPhase.current === 'dialogue') && playing)
+    if ((previousPhase.current === 'challenge' || previousPhase.current === 'dialogue' ||
+      previousPhase.current === 'field') && playing)
       actionButton.current?.focus({ preventScroll: true })
     previousPhase.current = state.phase
   }, [playing, state.phase])
@@ -178,13 +200,22 @@ export function WorldPlayer(props: Props) {
       <div className="forest-hud">
         <div>
           <small>{game.title} · v{props.revision} · {state.questIndex + 1} из {game.quests.length}</small>
-          <Title>{heading}{quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}</Title>
+          <Title>
+            {heading}
+            {quest.type === 'collect' && `: ${state.progress} из ${quest.objectIds.length}`}
+            {quest.type === 'investigate' && `: ${state.progress} из ${quest.clues.length}`}
+          </Title>
         </div>
         <strong aria-live="polite"><span className="sr">Звёзд: </span><span aria-hidden="true">★ </span>{state.stars}</strong>
       </div>
+      {clueObjects.length > 0 &&
+        <p className="sr" role="status" aria-live="polite">{announcement}</p>}
       <div className="forest-map">
-        <canvas ref={canvas} aria-label={`Карта: ${game.intro}`}
-          data-cell={`${state.hero.x},${state.hero.y}`} data-raft={state.raft ?? 'ashore'} />
+        <canvas ref={canvas}
+          aria-label={`Карта: ${game.intro}${clueObjects.length
+            ? ` Осмотрено улик: ${observedClues.length} из ${clueObjects.length}.` : ''}`}
+          data-cell={`${state.hero.x},${state.hero.y}`} data-raft={state.raft ?? 'ashore'}
+          data-observed-clues={observedClues.join(',')} />
         {playing && <>
           <div className="forest-guide" role="status">
             {panel === 'bag' && <div>Рюкзак: {state.inventory.map((id) => game.objects.find((o) => o.id === id)?.label).join(', ') || 'пока пусто'}</div>}
@@ -252,7 +283,14 @@ export function WorldPlayer(props: Props) {
             onClose={() => dispatch({ type: 'close' })}
           />
         )}
-        {state.phase === 'end' && <Victory {...props} ending={state.ending} reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
+        {state.phase === 'field' && quest.type === 'identify' && (
+          <FieldNotes game={game} quest={quest} state={state}
+            choose={(i) => dispatch({ type: 'choose', i })}
+            close={() => dispatch({ type: 'close' })} />
+        )}
+        {state.phase === 'end' && <Victory {...props} ending={state.ending}
+          confirmedClueId={state.confirmedClueId}
+          reset={() => { setPanel(null); dispatch({ type: 'reset' }) }} />}
         {panel === 'exit' && <section className="forest-panel stack">
           <Title>Выйти из игры?</Title>
           <p>При следующем запуске путь начнётся заново.</p>

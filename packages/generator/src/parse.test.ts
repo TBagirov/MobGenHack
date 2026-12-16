@@ -13,6 +13,22 @@ it.each([
   expect(parsed.needsReview).toBe(true)
 })
 
+it('канонизирует распознанную фразу о следах без лишнего подтверждения', () => {
+  expect(gen.parse('Кот распутывает следы в лесу')).toEqual({
+    idea: {
+      themeId: 'forest', world: 'Лес', hero: 'cat', heroName: 'Кот',
+      goal: 'find', mission: 'Чей это след?',
+    },
+    needsReview: false,
+  })
+})
+
+it('не подменяет неизвестную цель расследованием', () => {
+  const parsed = gen.parse('Кот ищет летающий замок в лесу')
+  expect(parsed.idea.mission).toBe('Найти летающий замок')
+  expect(parsed.needsReview).toBe(true)
+})
+
 it.each([
   ['Робот чинит заевшую дверцу в мастерской', 'workshop', 'rescue', 'Починить заевшую дверцу'],
   ['Кот ищет жемчужину на рифе', 'ocean', 'find', 'Найти жемчужину'],

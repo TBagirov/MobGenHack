@@ -17,7 +17,7 @@ export type CatchState = {
 
 export type WorldState = {
   readonly hero: Point & { facing: Direction }
-  readonly phase: 'play' | 'dialogue' | 'challenge' | 'end'
+  readonly phase: 'play' | 'dialogue' | 'challenge' | 'field' | 'end'
   readonly questIndex: number
   readonly progress: number
   readonly stars: number
@@ -29,6 +29,8 @@ export type WorldState = {
   readonly ending?: string
   readonly challenge?: PatternState
   readonly catch?: CatchState
+  readonly fieldMistake?: string
+  readonly confirmedClueId?: string
   readonly result?: 'win'
 }
 
@@ -100,6 +102,10 @@ export function targets(game: GameV3, state: WorldState) {
     return game.npcs.filter((npc) => npc.id === q.npcId)
   if (q.type === 'catch')
     return game.objects.filter((o) => o.id === q.objectId && state.flags[o.id] !== true)
+  if (q.type === 'investigate')
+    return game.objects.filter((o) =>
+      q.clues.some(({ objectId }) => objectId === o.id) && state.flags[o.id] !== true)
+  if (q.type === 'identify') return []
   const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
   return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
 }
@@ -112,7 +118,7 @@ function inRange(from: Point, target: Point & { kind?: string }) {
 
 // И подсказка, и проверка генератора ищут путь до места действия, не до клетки NPC.
 export function route(game: GameV3, state: WorldState): Direction[] | undefined {
-  if (state.phase === 'play' && game.quests[state.questIndex].type === 'pattern') return []
+  if (state.phase === 'play' && ['pattern', 'identify'].includes(game.quests[state.questIndex].type)) return []
   const goals = targets(game, state)
   if (!goals.length) return
   const queue: Point[] = [state.hero]
@@ -217,6 +223,20 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
       ? finish(game, { ...state, challenge: undefined })
       : { ...state, challenge: { position, mistake: false } }
   }
+  if (state.phase === 'field') {
+    if (action.type === 'close') return { ...state, phase: 'play' }
+    if (action.type !== 'choose' || q.type !== 'identify' || !Number.isInteger(action.i)) return state
+    const variant = q.variants[action.i]
+    if (!variant) return state
+    if (variant.id !== q.correctId) return { ...state, fieldMistake: variant.id }
+    const investigation = game.quests[state.questIndex - 1]
+    const clue = investigation?.type === 'investigate'
+      ? investigation.clues.find(({ objectId }) => objectId === variant.basedOn) : undefined
+    const clueObject = clue ? game.objects.find(({ id }) => id === clue.objectId) : undefined
+    if (!clue || !clueObject) return state
+    const ending = `${q.explanation} Подтверждает улика «${clueObject.label}»: ${clue.observation}`
+    return finish(game, { ...state, ending, confirmedClueId: variant.basedOn })
+  }
   if (action.type === 'move') {
     const hero = nextCell(game, state, state.hero, action.dir)
     if (!hero) return state
@@ -229,6 +249,7 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
   if (action.type !== 'interact') return state
   if (q.type === 'pattern')
     return { ...state, phase: 'challenge', challenge: { position: 0, mistake: false } }
+  if (q.type === 'identify') return { ...state, phase: 'field' }
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
   if (q.type === 'catch')
@@ -260,6 +281,12 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     }
   }
   if (q.type === 'talk') return { ...state, phase: 'dialogue' }
+  if (q.type === 'investigate') {
+    if (!q.clues.some(({ objectId }) => objectId === target.id)) return state
+    const flags = { ...state.flags, [target.id]: true }
+    const next = { ...state, flags, progress }
+    return progress === q.clues.length ? finish(game, next) : next
+  }
   if (q.type === 'deliver') {
     const index = state.inventory.indexOf(q.objectId)
     if (index < 0) return state

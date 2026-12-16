@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  canAddCache,
   canBuildRoute,
   GameV3Schema,
   isWorkshopBuild,
@@ -87,4 +88,11 @@ it('отклоняет Океан, тайник и неизвестный мод
   const base = buildWorld(idea, 'route-cache')
   expect(() => buildRoute(addCache(base), 'gift')).toThrow('GEN_INVALID')
   expect(() => buildRoute(base, 'unknown' as RouteModuleId)).toThrow('GEN_INVALID')
+})
+
+it('не позволяет собрать маршрут поверх расследования', () => {
+  const base = buildWorld({ ...idea, mission: 'Чей это след?' }, 'tracks-route')
+  expect(canAddCache(base)).toBe(false)
+  expect(canBuildRoute(base)).toBe(false)
+  expect(() => buildRoute(base, 'pattern')).toThrow('GEN_INVALID')
 })

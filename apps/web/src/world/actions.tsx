@@ -94,18 +94,37 @@ const actions = {
       <path fill="#4ab7ae" d="m2 34 7-6 10 11-7 7Z" />
     </>,
   },
+  inspect: {
+    label: 'Осмотреть',
+    picture: <>
+      <circle cx="20" cy="19" r="11" />
+      <path d="m28 27 13 13" />
+      <path fill="#e9c486" d="M13 24q3-7 10-3M17 18v-4m6 4v-4M16 27q4 3 8 0" />
+    </>,
+  },
+  compare: {
+    label: 'Сравнить следы',
+    picture: <>
+      <path fill="#fffef9" d="M7 7h34v34H7Z" />
+      <path d="M14 16h20M14 24h20M14 32h13" />
+      <circle cx="35" cy="32" r="5" fill="#ffe063" />
+      <path d="m39 36 5 5" />
+    </>,
+  },
 }
 
-export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: WorldState) {
+export function questAction(game: GameV3, quest: WorldQuest, state: WorldState) {
   switch (quest.type) {
     case 'cache':
       return actions.open
     case 'fork':
-      return choice === 'beacon' ? actions.light : choice === 'owl' ? actions.deliver : actions.talk
+      return state.choice === 'beacon'
+        ? actions.light : state.choice === 'owl' ? actions.deliver : actions.talk
     case 'trail':
-      return choice === 'beacon' ? actions.cross : actions.nest
+      return state.choice === 'beacon' ? actions.cross : actions.nest
     case 'voyage':
-      return raft === 'sailing' ? actions.land : raft === 'landed' ? actions.open : actions.board
+      return state.raft === 'sailing'
+        ? actions.land : state.raft === 'landed' ? actions.open : actions.board
     case 'build':
       return isWorkshopBuild(quest)
         ? actions.build
@@ -118,6 +137,10 @@ export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: W
     case 'talk':
     case 'catch':
       return actions[quest.type]
+    case 'investigate':
+      return actions.inspect
+    case 'identify':
+      return actions.compare
     case 'escort':
     case 'maze':
       return undefined
