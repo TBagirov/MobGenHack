@@ -98,6 +98,25 @@ export type Card = {
 }
 export type Publication = Card & { game: Game }
 export type Feed = { items: Card[], nextCursor: string | null }
+export type LibraryGameSummary = {
+  gameId: Id
+  title: string
+  art: Art
+  hero: Hero
+  latestRevision: number
+  revisionCount: number
+}
+export type LibraryRevision = {
+  versionId: Id
+  revision: number
+  title: string
+  schemaVersion: Game['schemaVersion']
+  source: Draft['source']
+  publication: { publicationId: Id, publishedAt: string } | null
+}
+export type LibraryGame = LibraryGameSummary & { revisions: LibraryRevision[] }
+export type Library = { items: LibraryGameSummary[] }
+export type RestoreRequest = { requestId: Id, expectedLatestRevision: number }
 export type ErrorCode =
   | 'INVALID' | 'CONTENT' | 'NO_SESSION' | 'NOT_FOUND' | 'CONFLICT'
   | 'TOO_LARGE' | 'BAD_AUDIO' | 'NO_SPEECH' | 'LIMIT'
@@ -116,6 +135,9 @@ export interface Api {
   publish(versionId: Id): Promise<Publication>
   feed(cursor?: string): Promise<Feed>
   publication(publicationId: Id): Promise<Publication>
+  library(): Promise<Library>
+  libraryGame(gameId: Id): Promise<LibraryGame>
+  restore(versionId: Id, input: RestoreRequest): Promise<Draft>
 }
 export type GameStep =
   | { phase: 'choice', index: 0 | 1 | 2, stars: number }

@@ -268,6 +268,10 @@ test('вход в маршрут скрыт для v2, Океана, переп�
   const ocean = await generate(page, oceanIdea, 'world')
   const raft = await generate(page, raftIdea, 'world')
   const special = await generate(page, specialIdea, 'world')
+  await page.goto(`/edit/${valid.versionId}`)
+  await expect(page.getByRole('heading', { name: 'Изменить игру' })).toBeVisible()
+  await expect(button(page, 'Собери маршрут')).toBeEnabled()
+
   const added = await post(page, 'generations', {
     idea: forestIdea,
     edit: 'addCache',
@@ -286,15 +290,17 @@ test('вход в маршрут скрыт для v2, Океана, переп�
   expect(light.quests.some((quest) => quest.type === 'trail')).toBe(true)
   expect(light.objects.some((object) => object.kind === 'gate')).toBe(true)
 
-  await page.goto(`/edit/${valid.versionId}`)
-  await expect(button(page, 'Собери маршрут')).toBeEnabled()
-
   for (const draft of [book, ocean, raft, special, cache]) {
     await page.goto(`/edit/${draft.versionId}`)
     await expect(page.getByRole('heading', { name: 'Изменить игру' })).toBeVisible()
     await expect(button(page, 'Собери маршрут')).toHaveCount(0)
     await expect(button(page, 'Создать новую версию')).toBeVisible()
   }
+
+  await page.goto(`/edit/${valid.versionId}`)
+  await expect(page.getByRole('heading', { name: 'Это старая ревизия' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Изменить игру' })).toHaveCount(0)
+  await expect(button(page, 'Собери маршрут')).toHaveCount(0)
 })
 
 test('ошибка latest-draft не повторяет POST и восстанавливается по Проверить снова', async ({

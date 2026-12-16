@@ -125,6 +125,32 @@ export const FeedSchema = z.strictObject({
   items: z.array(CardSchema),
   nextCursor: z.string().nullable(),
 })
+export const LibraryGameSummarySchema = z.strictObject({
+  gameId: id,
+  title: text(3, 48),
+  art,
+  hero,
+  latestRevision: z.int().positive(),
+  revisionCount: z.int().positive(),
+})
+export const LibrarySchema = z.strictObject({ items: z.array(LibraryGameSummarySchema) })
+export const LibraryRevisionSchema = z.strictObject({
+  versionId: id,
+  revision: z.int().positive(),
+  title: text(3, 48),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  source: z.enum(['rules', 'ollama']),
+  publication: z
+    .strictObject({ publicationId: id, publishedAt: z.iso.datetime() })
+    .nullable(),
+})
+export const LibraryGameSchema = LibraryGameSummarySchema.extend({
+  revisions: z.array(LibraryRevisionSchema),
+})
+export const RestoreRequestSchema = z.strictObject({
+  requestId: id,
+  expectedLatestRevision: z.int().positive(),
+})
 export const AuthorSchema = z.strictObject({ id, nickname: text(2, 32) })
 export const InterpretationSchema = z.strictObject({ idea: IdeaSchema, needsReview: z.boolean() })
 export const CatalogSchema = z.strictObject({

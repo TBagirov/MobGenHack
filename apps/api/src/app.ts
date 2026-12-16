@@ -9,6 +9,7 @@ import { z } from 'zod'
 import {
   type Generator,
   GenerationRequestSchema,
+  RestoreRequestSchema,
   supportsWorld,
   CatalogSchema,
   InterpretationSchema,
@@ -33,6 +34,8 @@ type Options = {
 }
 const id = z.uuidv4()
 const params = z.object({ id })
+const gameParams = z.object({ gameId: id })
+const versionParams = z.object({ versionId: id })
 export function buildApp(options: Options) {
   const app = Fastify({ bodyLimit: 16384, genReqId: () => randomUUID(), requestIdHeader: false })
   const now = options.now ?? Date.now
@@ -165,6 +168,26 @@ export function buildApp(options: Options) {
       api.get('/games/:id/latest-draft', async (req) =>
         db.latestDraft(auth(req).id, params.parse(req.params).id),
       )
+      api.get('/library', async (req) => db.library(auth(req).id))
+      api.get('/library/:gameId', async (req) =>
+        db.libraryGame(auth(req).id, gameParams.parse(req.params).gameId),
+      )
+      api.post('/library/versions/:versionId/restore', async (req) => {
+        const actor = auth(req)
+        const versionId = versionParams.parse(req.params).versionId
+        const input = RestoreRequestSchema.parse(req.body)
+        const hash = digest(JSON.stringify({ action: 'library-restore', versionId, ...input }))
+        const prior = db.replay(actor.id, input.requestId, hash)
+        if (prior) return prior
+        limit(`restore:${actor.id}`, 10)
+        return db.restore(
+          actor.id,
+          input.requestId,
+          hash,
+          versionId,
+          input.expectedLatestRevision,
+        )
+      })
       api.post('/publications', async (req) => {
         const actor = auth(req)
         limit(`pub:${actor.id}`, 10)
