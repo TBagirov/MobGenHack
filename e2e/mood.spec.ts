@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   DraftSchema,
   PublicationSchema,
@@ -32,6 +32,14 @@ const v3Idea: Idea = {
   heroName: 'Лисёнок',
   goal: 'find',
   mission: 'Найти искры',
+}
+const patternWorldIdea: Idea = {
+  themeId: 'forest',
+  world: 'Лес',
+  hero: 'fox',
+  heroName: 'Лисёнок',
+  goal: 'build',
+  mission: 'Зажечь маяк',
 }
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -169,6 +177,34 @@ async function playWorldToVictory(page: Page, game: Draft['game']) {
   await expect(victory).toBeVisible()
 }
 
+async function playWorldUntilPattern(page: Page) {
+  const keys: Record<string, string> = {
+    '↑': 'ArrowUp',
+    '→': 'ArrowRight',
+    '↓': 'ArrowDown',
+    '←': 'ArrowLeft',
+  }
+  await expect(page.locator('.forest-game')).toBeVisible()
+  const dialogue = button(page, 'Дальше')
+  const pattern = page.getByRole('region', { name: 'Повтори узор' })
+  for (let step = 0; step < 140; step++) {
+    if (await pattern.isVisible()) return pattern
+    if (await dialogue.isVisible()) {
+      await dialogue.click()
+      continue
+    }
+    const guide = await page.getByRole('status').innerText()
+    if (guide.includes('Цель рядом')) {
+      await button(page, guide.split(' · ')[1]).click()
+    } else {
+      const key = keys[guide[0]]
+      if (!key) throw Error(`Неизвестная подсказка: ${guide}`)
+      await page.keyboard.press(key)
+    }
+  }
+  throw Error('Не удалось дойти до узора')
+}
+
 async function expectMoodAfterVictory(page: Page, game: Draft['game'], versionId: string) {
   if (game.schemaVersion === 3) await playWorldToVictory(page, game)
   else await playBookToVictory(page, game)
@@ -195,6 +231,78 @@ function contrast(first: string, second: string) {
   const a = luminance(first)
   const b = luminance(second)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+type ReadableSurface = { name: string; selector: string }
+
+async function expectReadableSurfaces(
+  page: Page,
+  context: string,
+  surfaces: readonly ReadableSurface[],
+) {
+  for (const surface of surfaces) {
+    const elements = page.locator(surface.selector)
+    const total = await elements.count()
+    expect(total, `${context}: ${surface.name}`).toBeGreaterThan(0)
+    for (let index = 0; index < total; index++) {
+      const element = elements.nth(index)
+      await expect(element, `${context}: ${surface.name} #${index + 1}`).toBeVisible()
+      const style = await element.evaluate((node) => {
+        const computed = getComputedStyle(node)
+        let background = computed.backgroundColor
+        let ancestor = node.parentElement
+        while ((background === 'rgba(0, 0, 0, 0)' || background === 'transparent') && ancestor) {
+          background = getComputedStyle(ancestor).backgroundColor
+          ancestor = ancestor.parentElement
+        }
+        return { color: computed.color, background }
+      })
+      expect(contrast(style.color, style.background), `${context}: ${surface.name} #${index + 1}`).toBeGreaterThanOrEqual(
+        4.5,
+      )
+    }
+  }
+}
+
+async function moodInteractionStyle(locator: Locator) {
+  return locator.evaluate((node) => {
+    const computed = getComputedStyle(node)
+    let background = computed.backgroundColor
+    let ancestor = node.parentElement
+    while ((background === 'rgba(0, 0, 0, 0)' || background === 'transparent') && ancestor) {
+      background = getComputedStyle(ancestor).backgroundColor
+      ancestor = ancestor.parentElement
+    }
+
+    const probe = document.createElement('span')
+    probe.style.backgroundColor = 'var(--mood-hover-bg)'
+    node.appendChild(probe)
+    const expectedBackground = getComputedStyle(probe).backgroundColor
+    probe.style.backgroundColor = ''
+    probe.style.color = 'var(--mood-on-accent)'
+    const expectedColor = getComputedStyle(probe).color
+    probe.remove()
+
+    return {
+      color: computed.color,
+      background,
+      expectedBackground,
+      expectedColor,
+      hovered: node.matches(':hover'),
+      focused: node.matches(':focus'),
+      focusVisible: node.matches(':focus-visible'),
+    }
+  })
+}
+
+function expectMoodInteractionPair(
+  style: Awaited<ReturnType<typeof moodInteractionStyle>>,
+  context: string,
+) {
+  expect(style.background, `${context}: paired background`).not.toBe('rgb(226, 237, 222)')
+  expect(style.background, `${context}: mood background token`).toBe(style.expectedBackground)
+  expect(style.color, `${context}: mood foreground token`).toBe(style.expectedColor)
+  expect(contrast(style.color, style.background), context).toBeGreaterThanOrEqual(4.5)
 }
 
 test('v1, v2 и v3: выбор настроения, ревизия, публикация, второй профиль и ремикс', async ({
@@ -604,4 +712,214 @@ test('мастерская и мировой проигрыватель адап
   }))
   expect(zoomedPlayer.scrollWidth).toBeLessThanOrEqual(zoomedPlayer.clientWidth)
   expect(zoomedPlayer.narratorRight).toBeLessThanOrEqual(390)
+})
+
+test('все текстовые поверхности проигрывателей сохраняют контраст в обеих темах и трёх настроениях', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  await login(page)
+  let book = await generate(page, v2Idea, 'book')
+  let world = await generate(page, v3Idea, 'world')
+  let pattern = await generate(page, patternWorldIdea, 'world')
+
+  for (const preset of moodPresets) {
+    book = await addMood(page, book, preset.id)
+    world = await addMood(page, world, preset.id)
+    pattern = await addMood(page, pattern, preset.id)
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await page.goto(`/play/${book.versionId}`)
+      await expect(page.locator('.book.player .page')).toBeVisible()
+      await expect(page.locator('.search-scene, .build-scene')).toBeVisible()
+      await expectReadableSurfaces(page, `book ${preset.id} ${scheme}`, [
+        { name: 'page', selector: '.book.player .page' },
+        { name: 'narrator', selector: '.book.player .mood-narrator' },
+        { name: 'secondary', selector: '.book.player .search-item, .book.player .build-place' },
+        { name: 'plain button', selector: '.book.player button.plain' },
+      ])
+
+      await button(page, 'Продолжить без звезды').click()
+      await expect(page.locator('.feedback')).toBeVisible()
+      await expectReadableSurfaces(page, `book result ${preset.id} ${scheme}`, [
+        { name: 'feedback', selector: '.book.player .feedback' },
+        { name: 'primary', selector: '.book.player .primary' },
+      ])
+    }
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await page.goto(`/play/${world.versionId}`)
+      await expect(page.locator('.forest-game')).toBeVisible()
+      await expectReadableSurfaces(page, `world ${preset.id} ${scheme}`, [
+        { name: 'narrator', selector: '.forest-game .mood-narrator' },
+        { name: 'HUD', selector: '.forest-hud' },
+        { name: 'HUD stars', selector: '.forest-hud strong' },
+        { name: 'HUD subtitle', selector: '.forest-hud small' },
+        { name: 'guide', selector: '.forest-guide' },
+        { name: 'direction pad', selector: '.forest-pad button' },
+        { name: 'tools', selector: '.forest-tools button' },
+        { name: 'action', selector: '.forest-action' },
+      ])
+
+      await button(page, 'Выйти').click()
+      await expect(page.locator('.forest-panel')).toBeVisible()
+      await expectReadableSurfaces(page, `world panel ${preset.id} ${scheme}`, [
+        { name: 'panel', selector: '.forest-panel' },
+        { name: 'primary', selector: '.forest-panel .primary' },
+        { name: 'secondary', selector: '.forest-panel button:not(.primary):not(.plain)' },
+      ])
+    }
+
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await page.goto(`/play/${pattern.versionId}`)
+    const patternPanel = await playWorldUntilPattern(page)
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await expectReadableSurfaces(page, `pattern preview ${preset.id} ${scheme}`, [
+        { name: 'panel', selector: '.forest-panel' },
+        { name: 'sequence', selector: '.pattern-sequence li' },
+        { name: 'primary', selector: '.forest-panel .primary' },
+      ])
+    }
+
+    await button(page, 'Начать повтор').click()
+    await expect(patternPanel.locator('.pattern-light').first()).toBeVisible()
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await expectReadableSurfaces(page, `pattern buttons ${preset.id} ${scheme}`, [
+        { name: 'pattern light', selector: '.pattern-buttons .pattern-light' },
+        { name: 'retry', selector: '.pattern-buttons + button' },
+      ])
+    }
+  }
+})
+
+test('основные кнопки книжного и мирового проигрывателей сохраняют палитру настроения при hover', async ({
+  page,
+}) => {
+  test.setTimeout(120_000)
+  await login(page)
+  let book = await generate(page, v2Idea, 'book')
+  let world = await generate(page, v3Idea, 'world')
+  const samples: { player: 'book' | 'world'; scheme: 'light' | 'dark'; mood: MoodId; background: string }[] = []
+
+  for (const preset of moodPresets) {
+    book = await addMood(page, book, preset.id)
+    world = await addMood(page, world, preset.id)
+
+    for (const [player, versionId] of [
+      ['book', book.versionId],
+      ['world', world.versionId],
+    ] as const) {
+      await page.goto(`/play/${versionId}`)
+      if (player === 'book') {
+        await expect(page.locator('.search-scene, .build-scene')).toBeVisible()
+        await button(page, 'Продолжить без звезды').click()
+      } else {
+        await button(page, 'Выйти').click()
+      }
+
+      const primary = page.locator(player === 'book' ? '.book.player .primary' : '.forest-game .primary')
+      await expect(primary).toBeVisible()
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+        await primary.hover()
+        const style = await primary.evaluate((element) => {
+          const computed = getComputedStyle(element)
+          return {
+            color: computed.color,
+            background: computed.backgroundColor,
+            transition: computed.transitionDuration,
+          }
+        })
+        expect(contrast(style.color, style.background), `${player} ${preset.id} ${scheme}`).toBeGreaterThanOrEqual(
+          4.5,
+        )
+        expect(style.transition).toBe('0s')
+        samples.push({ player, scheme, mood: preset.id, background: style.background })
+      }
+    }
+  }
+
+  for (const player of ['book', 'world'] as const) {
+    for (const scheme of ['light', 'dark'] as const) {
+      const backgrounds = samples
+        .filter((sample) => sample.player === player && sample.scheme === scheme)
+        .map((sample) => sample.background)
+      expect(backgrounds).toHaveLength(moodPresets.length)
+      expect(new Set(backgrounds).size).toBe(moodPresets.length)
+    }
+  }
+})
+
+test('мастерская сохраняет палитру и контраст карточек и действий при hover и focus', async ({ page }) => {
+  test.setTimeout(120_000)
+  await login(page)
+  const base = await generate(page, v3Idea, 'world')
+  await openWorkshop(page, base)
+
+  for (const selectedPreset of moodPresets) {
+    await moodOption(page, selectedPreset.title).click()
+    await expect(page.locator('.mood-preview')).toHaveAttribute('data-mood', selectedPreset.cssKey)
+
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      const targets: { name: string; locator: Locator; surfaces: readonly Locator[] }[] = []
+      for (const cardPreset of moodPresets) {
+        const card = page.locator(`.mood-option[data-mood="${cardPreset.cssKey}"]`)
+        targets.push({
+          name: `card ${selectedPreset.id} ${scheme} ${cardPreset.id}`,
+          locator: card,
+          surfaces: [card, card.locator('.mood-option-head strong'), card.locator('.mood-option-copy')],
+        })
+      }
+      const controls = page.locator('.mood-controls button:not(:disabled)')
+      const controlCount = await controls.count()
+      expect(controlCount).toBeGreaterThanOrEqual(2)
+      for (let index = 0; index < controlCount; index++) {
+        const control = controls.nth(index)
+        targets.push({
+          name: `control ${selectedPreset.id} ${scheme} #${index + 1}`,
+          locator: control,
+          surfaces: [control],
+        })
+      }
+
+      for (const target of targets) {
+        await page.mouse.move(0, 0)
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        })
+        for (const surface of target.surfaces) {
+          const normal = await moodInteractionStyle(surface)
+          expect(contrast(normal.color, normal.background), `${target.name}: normal`).toBeGreaterThanOrEqual(4.5)
+        }
+
+        await target.locator.hover()
+        expect(await target.locator.evaluate((node) => node.matches(':hover')), `${target.name}: hover state`).toBe(true)
+        for (const surface of target.surfaces) {
+          expectMoodInteractionPair(await moodInteractionStyle(surface), `${target.name}: hover`)
+        }
+
+        await page.mouse.move(0, 0)
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        })
+        await target.locator.focus()
+        await page.keyboard.press('Shift+Tab')
+        await page.keyboard.press('Tab')
+        const focused = await moodInteractionStyle(target.locator)
+        expect(focused.focused, `${target.name}: focus state`).toBe(true)
+        expect(focused.focusVisible, `${target.name}: focus-visible state`).toBe(true)
+        for (const surface of target.surfaces) {
+          expectMoodInteractionPair(await moodInteractionStyle(surface), `${target.name}: focus-visible`)
+        }
+        await page.evaluate(() => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+        })
+      }
+    }
+  }
 })

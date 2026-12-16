@@ -129,7 +129,7 @@ export function MoodWorkshop({ base, api, onReady, onCancel, onOpenDraft }: Prop
           <ErrorNote error={error} />
         </div>
 
-        <div className="mood-controls stack">
+        <div className="mood-controls stack" data-mood={selectedPreset?.cssKey}>
           {(phase === 'idle' || phase === 'retryable' || phase === 'pending') && (
             <Button
               className="primary"

@@ -2,7 +2,7 @@ import { MoodIdSchema, type Game, type GameV1, type GameV2, type GameV3, type Mo
 
 export function applyMood<T extends Game>(game: T, moodId: MoodId): T {
   const mood = MoodIdSchema.parse(moodId)
-  return { ...game, mood }
+  return structuredClone({ ...game, mood })
 }
 
 export function inheritMood<T extends Game>(base: GameV1 | GameV2 | GameV3 | undefined, next: T): T {

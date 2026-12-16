@@ -55,6 +55,23 @@ function withoutMood(game: Game) {
   return rest
 }
 
+function expectIndependentCopy(source: unknown, result: unknown, path = 'root') {
+  if (source === null || typeof source !== 'object') return
+  expect(result, `${path} must be copied`).not.toBe(source)
+  expect(typeof result).toBe('object')
+  if (Array.isArray(source)) {
+    expect(Array.isArray(result)).toBe(true)
+    for (const [index, value] of source.entries()) {
+      expectIndependentCopy(value, (result as unknown[])[index], `${path}[${index}]`)
+    }
+    return
+  }
+  for (const [key, value] of Object.entries(source)) {
+    if (key === 'mood') continue
+    expectIndependentCopy(value, (result as Record<string, unknown>)[key], `${path}.${key}`)
+  }
+}
+
 function nineWorlds() {
   return worldThemes.flatMap((theme) =>
     [...theme.goals, ...extraGoals(theme.id)].map((goal) => ({
@@ -67,13 +84,14 @@ function nineWorlds() {
   )
 }
 
-it('applyMood меняет только mood в v1, v2 и v3 и не мутирует исходник', async () => {
+it('applyMood меняет только mood в v1, v2 и v3 и возвращает глубоко независимую копию', async () => {
   for (const game of await gameFixtures()) {
     const source = structuredClone(game)
     const result = applyMood(game, 'brave')
     expect(game).toEqual(source)
     expect(result.mood).toBe('brave')
     expect(withoutMood(result)).toEqual(source)
+    expectIndependentCopy(game, result)
     expect(GameSchema.parse(result)).toEqual(result)
   }
   expect(() => applyMood(buildWorld(v3Idea, 'invalid-mood'), 'storm' as MoodId)).toThrow()
