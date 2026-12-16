@@ -1,0 +1,232 @@
+{
+  "schemaVersion": "brick-catalog/v1",
+  "catalogVersion": "s1",
+  "bricks": [
+    {
+      "schemaVersion": "brick-manifest/v1",
+      "id": "quest.talk",
+      "version": "1.0.0",
+      "capabilities": ["quest.talk", "world.forest"],
+      "title": "Разговор с персонажем",
+      "worlds": ["forest"],
+      "inputs": [
+        {
+          "name": "npc",
+          "type": "npc",
+          "cardinality": "one",
+          "required": true,
+          "consumed": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conversation",
+          "type": "conversation",
+          "cardinality": "one"
+        }
+      ],
+      "requires": [],
+      "effects": [],
+      "compilers": [
+        {
+          "target": "game-v3",
+          "adapter": "talk-v1",
+          "runtime": "1.0.0"
+        }
+      ],
+      "limits": {
+        "maxOccurrences": 4,
+        "maxIncomingEdges": 1,
+        "maxOutgoingEdges": 1
+      },
+      "contractTests": ["talk-completes-once", "talk-preserves-empty-inventory"]
+    },
+    {
+      "schemaVersion": "brick-manifest/v1",
+      "id": "quest.collect",
+      "version": "1.0.0",
+      "capabilities": ["quest.collect", "world.forest"],
+      "title": "Собрать ресурсы",
+      "worlds": ["forest"],
+      "inputs": [
+        {
+          "name": "objects",
+          "type": "resource",
+          "cardinality": "many",
+          "required": true,
+          "consumed": false,
+          "min": 1,
+          "max": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "materials",
+          "type": "resource",
+          "cardinality": "many",
+          "min": 1,
+          "max": 8
+        }
+      ],
+      "requires": [],
+      "effects": [
+        {
+          "kind": "grant",
+          "port": "objects"
+        }
+      ],
+      "compilers": [
+        {
+          "target": "game-v3",
+          "adapter": "collect-v1",
+          "runtime": "1.0.0"
+        }
+      ],
+      "limits": {
+        "maxOccurrences": 4,
+        "maxIncomingEdges": 1,
+        "maxOutgoingEdges": 1
+      },
+      "contractTests": ["collect-grants-each-object", "collect-rejects-duplicates"]
+    },
+    {
+      "schemaVersion": "brick-manifest/v1",
+      "id": "quest.deliver",
+      "version": "1.0.0",
+      "capabilities": ["quest.deliver", "world.forest"],
+      "title": "Передать ресурс персонажу",
+      "worlds": ["forest"],
+      "inputs": [
+        {
+          "name": "npc",
+          "type": "npc",
+          "cardinality": "one",
+          "required": true,
+          "consumed": false
+        },
+        {
+          "name": "item",
+          "type": "resource",
+          "cardinality": "one",
+          "required": true,
+          "consumed": true
+        }
+      ],
+      "outputs": [],
+      "requires": [
+        {
+          "kind": "owns",
+          "port": "item",
+          "minimum": 1
+        }
+      ],
+      "effects": [
+        {
+          "kind": "consume",
+          "port": "item"
+        }
+      ],
+      "compilers": [
+        {
+          "target": "game-v3",
+          "adapter": "deliver-v1",
+          "runtime": "1.0.0"
+        }
+      ],
+      "limits": {
+        "maxOccurrences": 4,
+        "maxIncomingEdges": 1,
+        "maxOutgoingEdges": 1
+      },
+      "contractTests": ["deliver-requires-owned-item", "deliver-consumes-once"]
+    },
+    {
+      "schemaVersion": "brick-manifest/v1",
+      "id": "quest.build",
+      "version": "1.0.0",
+      "capabilities": ["quest.build", "world.forest"],
+      "title": "Построить объект из ресурсов",
+      "worlds": ["forest"],
+      "inputs": [
+        {
+          "name": "materials",
+          "type": "resource",
+          "cardinality": "many",
+          "required": true,
+          "consumed": true,
+          "min": 1,
+          "max": 8
+        },
+        {
+          "name": "placeId",
+          "type": "place",
+          "cardinality": "one",
+          "required": true,
+          "consumed": false
+        }
+      ],
+      "outputs": [],
+      "requires": [
+        {
+          "kind": "owns",
+          "port": "materials",
+          "minimum": 1
+        }
+      ],
+      "effects": [
+        {
+          "kind": "consume",
+          "port": "materials"
+        }
+      ],
+      "compilers": [
+        {
+          "target": "game-v3",
+          "adapter": "build-v1",
+          "runtime": "1.0.0"
+        }
+      ],
+      "limits": {
+        "maxOccurrences": 4,
+        "maxIncomingEdges": 1,
+        "maxOutgoingEdges": 1
+      },
+      "contractTests": ["build-requires-owned-materials", "build-consumes-once"]
+    },
+    {
+      "schemaVersion": "brick-manifest/v1",
+      "id": "quest.pattern",
+      "version": "1.0.0",
+      "capabilities": ["quest.pattern", "world.forest"],
+      "title": "Повторить последовательность",
+      "worlds": ["forest"],
+      "inputs": [
+        {
+          "name": "sequence",
+          "type": "sequence",
+          "cardinality": "many",
+          "required": true,
+          "consumed": false,
+          "min": 3,
+          "max": 6
+        }
+      ],
+      "outputs": [],
+      "requires": [],
+      "effects": [],
+      "compilers": [
+        {
+          "target": "game-v3",
+          "adapter": "pattern-v1",
+          "runtime": "1.0.0"
+        }
+      ],
+      "limits": {
+        "maxOccurrences": 4,
+        "maxIncomingEdges": 1,
+        "maxOutgoingEdges": 1
+      },
+      "contractTests": ["pattern-requires-three-steps", "pattern-accepts-repeated-symbols"]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
-import { type Idea, StorySchema, type Story } from '@iskra/contracts'
+import { type Idea, type Story, StorySchema } from '@iskra/contracts'
+import { createOllamaJsonClient, type OllamaChatConfig } from './ollama-chat'
 
-export type Provider = { provider: 'rules' } | { provider: 'ollama'; model: string; url?: string }
+export type Provider = { provider: 'rules' } | ({ provider: 'ollama' } & OllamaChatConfig)
 
 const field = (minLength: number, maxLength: number) => ({ type: 'string', minLength, maxLength })
 const object = (properties: Record<string, unknown>) => ({
@@ -31,8 +32,6 @@ const instructions = [
   'Исключи рекламу, внешние ссылки, личные данные, разметку и недетские темы.',
 ].join(' ')
 
-const failure = (code: 'GEN_DOWN' | 'GEN_INVALID') => Object.assign(new Error(code), { code })
-
 function relevant(story: Story, idea: Idea) {
   const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
   const body = fold(story.scenes.map((s) => s.text).join(' '))
@@ -47,49 +46,27 @@ function relevant(story: Story, idea: Idea) {
 }
 
 export function ollama(config: Extract<Provider, { provider: 'ollama' }>) {
-  const endpoint = new URL('/api/chat', config.url ?? 'http://127.0.0.1:11434')
-  if (
-    endpoint.protocol !== 'http:' ||
-    !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname) ||
-    endpoint.username ||
-    endpoint.password
-  )
-    throw Error('Для Ollama требуется локальный HTTP-адрес')
-  if (!config.model.trim()) throw Error('Укажи OLLAMA_MODEL или выбери GEN_PROVIDER=rules')
+  const chat = createOllamaJsonClient(config)
   return async (idea: Idea, signal: AbortSignal): Promise<Story> => {
     const { world, heroName, mission } = idea
-    const messages = [
-      { role: 'system', content: instructions },
-      { role: 'user', content: JSON.stringify({ world, heroName, mission }) },
-    ]
-    let response: Response
     try {
-      response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        redirect: 'error',
-        signal,
-        body: JSON.stringify({
-          model: config.model,
-          stream: false,
+      const value = await chat(
+        {
           format,
-          messages,
-          options: { temperature: 0.35, num_predict: 1500 },
-        }),
-      })
-    } catch {
-      signal.throwIfAborted()
-      throw failure('GEN_DOWN')
-    }
-    if (!response.ok) throw failure('GEN_DOWN')
-    try {
-      const envelope = await response.json()
-      const story = StorySchema.parse(JSON.parse(envelope.message.content))
-      if (!relevant(story, idea)) throw failure('GEN_INVALID')
+          system: instructions,
+          data: { world, heroName, mission },
+          temperature: 0.35,
+          maxTokens: 1500,
+        },
+        signal,
+      )
+      const story = StorySchema.parse(value)
+      if (!relevant(story, idea)) throw Error('GEN_INVALID')
       return story
-    } catch {
+    } catch (error) {
       signal.throwIfAborted()
-      throw failure('GEN_INVALID')
+      if ((error as { code?: unknown } | null)?.code === 'GEN_DOWN') throw error
+      throw Object.assign(new Error('GEN_INVALID'), { code: 'GEN_INVALID' })
     }
   }
 }
