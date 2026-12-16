@@ -26,9 +26,11 @@ export type Idea = {
 }
 export type ParseRequest = { text: string }
 export type Interpretation = { idea: Idea, needsReview: boolean }
+export type RouteModuleId = 'pattern' | 'gift' | 'workshop'
+export type RouteEdit = { type: 'route', moduleId: RouteModuleId }
 export type GenerationRequest = {
   idea: Idea
-  edit?: 'addCache'
+  edit?: 'addCache' | RouteEdit
   baseVersionId?: Id
   mode: 'auto' | 'rules'
   requestId: Id
@@ -110,6 +112,7 @@ export interface Api {
   transcribe(audio: Blob, signal: AbortSignal): Promise<{text: string}>
   generate(input: GenerationRequest, signal: AbortSignal): Promise<Draft>
   draft(versionId: Id): Promise<Draft>
+  latestDraft(gameId: Id): Promise<Draft>
   publish(versionId: Id): Promise<Publication>
   feed(cursor?: string): Promise<Feed>
   publication(publicationId: Id): Promise<Publication>
@@ -135,6 +138,7 @@ export type StudioProps = {
   base?: Draft
   initial?: Idea
   onReady: (draft: Draft) => void
+  onOpenDraft?: (versionId: Id) => void
 }
 export type PlayerProps = {
   game: Game

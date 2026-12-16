@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import { IdeaSchema, art, text, hero, goal, theme } from './idea'
 import { GameV3Schema } from './world'
+import { RouteEditSchema } from './route'
 export * from './world'
-export { IdeaSchema } from './idea'
+export * from './route'
+export { IdeaSchema, sameIdea } from './idea'
 export type * from '../../../spec/v1'
 export type * from '../../../spec/v3'
 
@@ -95,7 +97,7 @@ export const BookSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, G
 export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema, GameV3Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
-  edit: z.literal('addCache').optional(),
+  edit: z.union([z.literal('addCache'), RouteEditSchema]).optional(),
   baseVersionId: id.optional(),
   requestId: id,
   mode: z.enum(['auto', 'rules']),

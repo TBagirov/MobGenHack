@@ -158,6 +158,9 @@ export function buildApp(options: Options) {
         }
       })
       api.get('/drafts/:id', async (req) => db.draft(auth(req).id, params.parse(req.params).id))
+      api.get('/games/:id/latest-draft', async (req) =>
+        db.latestDraft(auth(req).id, params.parse(req.params).id),
+      )
       api.post('/publications', async (req) => {
         const actor = auth(req)
         limit(`pub:${actor.id}`, 10)

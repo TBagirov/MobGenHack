@@ -1,4 +1,4 @@
-import type { GameV3, WorldQuest } from '@iskra/contracts'
+import { isWorkshopBuild, type GameV3, type WorldQuest } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
 
 const hand = (
@@ -99,7 +99,11 @@ export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: W
     case 'voyage':
       return raft === 'sailing' ? actions.land : raft === 'landed' ? actions.open : actions.board
     case 'build':
-      return game.art === 'forest' && game.idea.goal === 'find' ? actions.light : actions.build
+      return isWorkshopBuild(quest)
+        ? actions.build
+        : game.art === 'forest' && game.idea.goal === 'find'
+          ? actions.light
+          : actions.build
     case 'collect':
     case 'deliver':
     case 'pattern':

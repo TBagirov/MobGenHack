@@ -62,6 +62,15 @@ export function openStore(path: string) {
     if (row.hash !== hash) throw conflict()
     return draft(author, row.version)
   }
+  function latestDraft(author: string, gameId: string): Draft {
+    const row = db
+      .prepare(
+        'SELECT versions.id AS versionId FROM versions JOIN games ON games.id=versions.gameId WHERE games.author=? AND games.id=? ORDER BY versions.revision DESC LIMIT 1',
+      )
+      .get(author, gameId) as { versionId: string } | undefined
+    if (!row) throw missing()
+    return draft(author, row.versionId)
+  }
   function decode(row: unknown) {
     if (!row) throw missing()
     return PublicationSchema.parse(JSON.parse((row as { body: string }).body))
@@ -84,6 +93,7 @@ export function openStore(path: string) {
       db.prepare('DELETE FROM sessions WHERE hash=?').run(hash)
     },
     draft,
+    latestDraft,
     replay,
     save: db.transaction((author: string, key: string, hash: string, d: Draft) => {
       const existing = replay(author, key, hash)

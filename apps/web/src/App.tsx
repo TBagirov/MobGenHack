@@ -101,7 +101,13 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
   if (!data) return <p role="status">Открываем игру…</p>
   if (kind === 'edit' && 'versionId' in data)
     return (
-      <Studio api={api} catalog={catalog} base={data} onReady={(d) => go(`/play/${d.versionId}`)} />
+      <Studio
+        api={api}
+        catalog={catalog}
+        base={data}
+        onReady={(draft) => go(`/play/${draft.versionId}`)}
+        onOpenDraft={(versionId) => go(`/edit/${versionId}`)}
+      />
     )
   const shared = 'publicationId' in data
   return (

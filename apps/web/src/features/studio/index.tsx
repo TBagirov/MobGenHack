@@ -1,15 +1,26 @@
 import { VoiceInput } from '../voice'
 import { useEffect, useRef, useState } from 'react'
 import { Feather, Sparkles, BookOpen } from 'lucide-react'
-import { canAddCache, extraGoals, supportsWorld, worldThemes, type StudioProps, type Idea, type GenerationRequest } from '@iskra/contracts'
+import {
+  canAddCache,
+  canBuildRoute,
+  extraGoals,
+  sameIdea,
+  supportsWorld,
+  worldThemes,
+  type StudioProps,
+  type Idea,
+  type GenerationRequest,
+} from '@iskra/contracts'
 import { CachePreview } from './cache-preview'
+import { RouteBuilder } from './route-builder'
 import { BookCards, IdeaFields, pickTheme, Preview, summary, WorldCards } from './cards'
 import { message, RequestError } from '../../api/client'
 import { Illustration } from '../../art'
 import { Button, Title, ErrorNote } from '../../ui'
 import './studio.css'
 
-export function Studio({ catalog, api, base, initial, onReady, initialBook }: StudioProps & { initialBook?: boolean }) {
+export function Studio({ catalog, api, base, initial, onReady, onOpenDraft, initialBook }: StudioProps & { initialBook?: boolean }) {
   const { heroes } = catalog
   const worlds = worldThemes.filter((world) => catalog.themes.some((t) => t.id === world.id))
   const [bookMode, setBookMode] = useState(!worlds.length || (base ? base.game.schemaVersion !== 3 : Boolean(initialBook)))
@@ -33,10 +44,17 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
   const [busy, setBusy] = useState(false)
   const [fallback, setFallback] = useState(false)
   const [cache, setCache] = useState(false)
+  const [routeBuilder, setRouteBuilder] = useState(false)
   const [choosing, setChoosing] = useState(Boolean(base || initial))
   const quickStart = !custom && !choosing
   const active = useRef<AbortController | null>(null)
   const pending = useRef<GenerationRequest | null>(null)
+  const routeBase = base && canBuildRoute(base.game) ? base : undefined
+  const routeReason = dirty
+    ? 'Сначала закончи работу с текстом идеи'
+    : routeBase && !sameIdea(idea, routeBase.game.idea)
+      ? 'Маршрут сохраняет идею версии. Чтобы взять новую идею, сначала создай новую версию'
+      : ''
   useEffect(() => () => active.current?.abort(), [])
   function update(patch: Partial<Idea>) {
     setChoosing(true)
@@ -84,6 +102,16 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       if (active.current === controller) setBusy(false)
     }
   }
+  if (routeBuilder && routeBase) return <RouteBuilder
+    api={api}
+    base={routeBase}
+    onReady={onReady}
+    onOpenDraft={onOpenDraft}
+    onCancel={() => {
+      setRouteBuilder(false)
+      setError('')
+    }}
+  />
   if (cache && base) return <CachePreview base={base} error={error} busy={busy}
     confirm={() => run('rules')} cancel={() => {
       setCache(false)
@@ -134,10 +162,28 @@ export function Studio({ catalog, api, base, initial, onReady, initialBook }: St
       <section className="page">
         <Title>{base ? 'Изменить игру' : 'Придумай игру'}</Title>
         {base?.game.schemaVersion === 3 && canAddCache(base.game) && !dirty &&
-          JSON.stringify(idea) === JSON.stringify(base.game.idea) &&
+          sameIdea(idea, base.game.idea) &&
           <Button disabled={busy || recording} onClick={() => { setError(''); setCache(true) }}>
             <Sparkles />Добавь тайник
           </Button>}
+        {routeBase && (
+          <div className="route-entry stack">
+            <Button
+              className="route-open"
+              disabled={busy || recording || Boolean(routeReason)}
+              aria-describedby={routeReason ? 'route-entry-reason' : undefined}
+              onClick={() => {
+                setError('')
+                setFallback(false)
+                pending.current = null
+                setRouteBuilder(true)
+              }}
+            >
+              <Sparkles />Собери маршрут
+            </Button>
+            {routeReason && <p id="route-entry-reason" role="status">{routeReason}</p>}
+          </div>
+        )}
         {quickStart && (
           <div className="quick-start">
             <p>
