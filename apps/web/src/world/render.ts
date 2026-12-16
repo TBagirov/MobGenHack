@@ -174,6 +174,46 @@ function paintClue(
   ctx.restore()
 }
 
+function paintCoralSprout(ctx: CanvasRenderingContext2D, x: number, y: number, active: boolean, time: number): void {
+  const px = Math.round(x * TILE)
+  const py = Math.round(y * TILE)
+  if (active) {
+    box(ctx, 'rgba(255, 221, 110, 0.28)', px + 1, py + 1, 14, 14)
+  }
+  const twinkle = Math.floor(time / 520) % 2
+  box(ctx, '#7a5035', px + 5, py + 11, 6, 2)
+  box(ctx, '#2f7f5e', px + 7, py + 5, 2, 7)
+  box(ctx, '#75c66f', px + 4, py + 7, 4, 2)
+  box(ctx, '#75c66f', px + 9, py + 6, 3, 2)
+  box(ctx, '#fa7958', px + 7, py + 3 + twinkle, 3, 3)
+  box(ctx, '#ffe4a3', px + 8, py + 4 + twinkle, 1, 1)
+}
+
+function paintCoralBed(ctx: CanvasRenderingContext2D, x: number, y: number,
+  planted: boolean, active: boolean, time: number): void {
+  const px = Math.round(x * TILE)
+  const py = Math.round(y * TILE)
+  if (active) {
+    box(ctx, 'rgba(255, 221, 110, 0.28)', px + 1, py + 1, 14, 14)
+  }
+  if (!planted) {
+    // У пустой грядки низкий силуэт с тёмной выемкой: отличие сохраняется без цвета и движения.
+    box(ctx, '#70492e', px + 2, py + 8, 12, 2)
+    box(ctx, '#4c2f28', px + 3, py + 10, 10, 4)
+    box(ctx, '#d99258', px + 4, py + 11, 8, 2)
+    return
+  }
+  const bloom = Math.floor(time / 560) % 2
+  box(ctx, '#70492e', px + 2, py + 12, 12, 2)
+  box(ctx, '#3d8c67', px + 7, py + 7, 2, 6)
+  box(ctx, '#fa7958', px + 4, py + 8, 3, 3)
+  box(ctx, '#fa7958', px + 10, py + 6, 3, 5)
+  box(ctx, '#ffb17d', px + 7, py + 3 + bloom, 3, 4)
+  box(ctx, '#ffe06f', px + 8, py + 2 + bloom, 1, 2)
+  box(ctx, '#76d5ae', px + 5, py + 10, 2, 2)
+  box(ctx, '#76d5ae', px + 10, py + 11, 2, 1)
+}
+
 function nearestEdge(ctx: CanvasRenderingContext2D, hero: Point, targets: readonly Point[], left: number, top: number, cols: number, rows: number): void {
   const visible = targets.filter((point) => point.x >= left && point.x < left + cols && point.y >= top && point.y < top + rows)
   if (visible.length || targets.length === 0) return
@@ -248,6 +288,7 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   const trail = game.quests.find(q => q.type === 'trail')
   const cache = game.quests.find(q => q.type === 'cache')
   const investigation = game.quests.find(q => q.type === 'investigate')
+  const garden = game.quests.find(q => q.type === 'garden')
   for (const object of game.objects) {
     if (crossing && object.id === 'raft' && state.raft) {
       if (state.raft === 'landed') paintRaftObject(context, {
@@ -261,6 +302,14 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
       const clue = investigation?.type === 'investigate'
         ? investigation.clues.find(({ objectId }) => objectId === object.id) : undefined
       paintClue(context, clue?.mark ?? 'footprint', object.x - left, object.y - top, active, built, time)
+      continue
+    }
+    if (garden?.objectIds.includes(object.id)) {
+      if (!built) paintCoralSprout(context, object.x - left, object.y - top, active, time)
+      continue
+    }
+    if (garden?.placeIds.includes(object.id)) {
+      paintCoralBed(context, object.x - left, object.y - top, built, active, time)
       continue
     }
     if (cache && object.id === cache.targetId) {

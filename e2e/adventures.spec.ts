@@ -94,7 +94,7 @@ test('после сюрприза можно сменить только гер�
   await button(page, 'Удиви меня').click()
   const selected = page.getByRole('button', { pressed: true })
   const world = await selected.filter({ hasText: /^(Лес|Океан)$/ }).innerText()
-  const mission = await selected.filter({ hasText: /^(Найти|Собрать|Зажечь|Помочь|Поймай|Чей)/ }).innerText()
+  const mission = await selected.filter({ hasText: /^(Найти|Собрать|Зажечь|Помочь|Поймай|Чей|Оживи)/ }).innerText()
   const hero = await button(page, 'Кот').getAttribute('aria-pressed') === 'true' ? 'Сова' : 'Кот'
   await button(page, hero).click()
   await expect(button(page, world)).toHaveAttribute('aria-pressed', 'true')

@@ -94,6 +94,18 @@ const actions = {
       <path fill="#4ab7ae" d="m2 34 7-6 10 11-7 7Z" />
     </>,
   },
+  garden: {
+    label: 'Посадить коралл',
+    picture: <>
+      <path fill="#fa7958" d="M24 43V23m0 13-9-8m9 5 10-9m-10-1-7-8m7 5 8-7" />
+      <path d="M24 42V22m0 15-9-8m9 5 10-9m-10-1-7-8m7 5 8-7" />
+      <circle cx="15" cy="27" r="4" fill="#ffd04f" />
+      <circle cx="34" cy="24" r="4" fill="#ffd04f" />
+      <circle cx="17" cy="14" r="3.5" fill="#ffe4a3" />
+      <circle cx="32" cy="17" r="3.5" fill="#ffe4a3" />
+      <path fill="#76d5ae" d="M13 44q11-7 22 0Z" />
+    </>,
+  },
   inspect: {
     label: 'Осмотреть',
     picture: <>
@@ -136,6 +148,7 @@ export function questAction(game: GameV3, quest: WorldQuest, state: WorldState) 
     case 'pattern':
     case 'talk':
     case 'catch':
+    case 'garden':
       return actions[quest.type]
     case 'investigate':
       return actions.inspect

@@ -106,7 +106,10 @@ export function targets(game: GameV3, state: WorldState) {
     return game.objects.filter((o) =>
       q.clues.some(({ objectId }) => objectId === o.id) && state.flags[o.id] !== true)
   if (q.type === 'identify') return []
-  const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
+  const ids =
+    q.type === 'collect' ? q.objectIds
+      : q.type === 'build' || q.type === 'garden' ? q.placeIds
+        : []
   return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
 }
 
@@ -311,6 +314,14 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     }
     if (progress < q.placeIds.length) return { ...state, flags, progress }
     return finish(game, { ...state, flags, progress, inventory })
+  }
+  if (q.type === 'garden') {
+    const objectId = q.objectIds.find((id) => state.inventory.includes(id))
+    if (!objectId) return state
+    const inventory = [...state.inventory]
+    inventory.splice(inventory.indexOf(objectId), 1)
+    const next = { ...state, flags, progress, inventory }
+    return progress === q.placeIds.length ? finish(game, next) : next
   }
   return state
 }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { GameV3Schema, ROUTE_WORKSHOP_TARGET_ID } from '@iskra/contracts'
+import { GameV3Schema, ROUTE_WORKSHOP_TARGET_ID, type WorldQuest } from '@iskra/contracts'
 import { initial } from '@iskra/engine'
 import worlds from '../../../../spec/worlds.json'
 import { questAction } from './actions'
@@ -46,4 +46,17 @@ it('оставляет осмотренную улику приглушённо�
   expect(clueVisual('footprint', false, true)).toEqual({
     mark: 'footprint', tone: 'visited', showCheck: true, opacity: 0.52,
   })
+})
+
+it('показывает «Посадить коралл» для океанского сада', () => {
+  const game = GameV3Schema.parse(worlds[1])
+  const garden: WorldQuest = {
+    type: 'garden',
+    objectIds: ['coral-sprout-0', 'coral-sprout-1', 'coral-sprout-2'],
+    placeIds: ['coral-bed-0', 'coral-bed-1', 'coral-bed-2'],
+    star: 1,
+    text: 'Оживи кораллы',
+    hint: 'Посади ростки в пустые грядки.',
+  }
+  expect(questAction(game, garden, initial(game))?.label).toBe('Посадить коралл')
 })

@@ -199,3 +199,115 @@ it('открывает блокнот, сохраняет ошибку и под
 function initialWorldForTest(current: GameV3) {
   return initial(current)
 }
+
+function gardenGame(): GameV3 {
+  const objects: GameV3['objects'] = [
+    ...[2, 6, 10].map((x, index) => ({
+      id: `coral-sprout-${index}`,
+      kind: 'resource' as const,
+      label: 'Коралловый росток',
+      x,
+      y: 2,
+    })),
+    ...[2, 6, 10].map((x, index) => ({
+      id: `coral-bed-${index}`,
+      kind: 'target' as const,
+      label: 'Коралловая грядка',
+      x,
+      y: 4,
+    })),
+  ]
+  return {
+    schemaVersion: 3,
+    idea: {
+      themeId: 'ocean',
+      world: 'Океан',
+      hero: 'cat',
+      heroName: 'Кот',
+      goal: 'rescue',
+      mission: 'Оживи кораллы',
+    },
+    art: 'ocean',
+    title: 'Оживи кораллы',
+    intro: 'Кот отправляется в подводный сад.',
+    winText: 'Коралловый сад снова цветёт!',
+    map: { width: 24, height: 24, tiles: 'g'.repeat(24 * 24) },
+    start: { x: 0, y: 0 },
+    hero: { x: 0, y: 0 },
+    npcs: [],
+    objects,
+    quests: [
+      {
+        type: 'collect',
+        objectIds: objects.slice(0, 3).map((object) => object.id),
+        star: 1,
+        text: 'Собери три ростка',
+        hint: 'Найди ростки на острове.',
+      },
+      {
+        type: 'garden',
+        objectIds: objects.slice(0, 3).map((object) => object.id),
+        placeIds: objects.slice(3).map((object) => object.id),
+        star: 1,
+        text: 'Оживи кораллы',
+        hint: 'Посади ростки в пустые грядки.',
+      },
+    ],
+  }
+}
+
+function nearBed(game: GameV3, state: WorldState, index: number): WorldState {
+  const bed = game.objects.find((object) => object.id === `coral-bed-${index}`)
+  if (!bed) throw Error('Нет грядки')
+  return { ...state, hero: { ...state.hero, x: bed.x + 1, y: bed.y, facing: 'left' } }
+}
+
+it('не тратит чужой предмет и не закрывает грядку без ростка', () => {
+  const game = gardenGame()
+  const garden = { ...initial(game), questIndex: 1, stars: 1 }
+  for (const inventory of [[], ['coral-sprout-unknown'], ['coral-bed-0']]) {
+    const state = nearBed(game, { ...garden, inventory }, 0)
+    expect(step(game, state, { type: 'interact' })).toBe(state)
+  }
+})
+
+it('расходует по одному ростку, понимает повтор, побеждает на третьей грядке и сбрасывается', () => {
+  const game = gardenGame()
+  let state: WorldState = {
+    ...initial(game),
+    questIndex: 1,
+    stars: 1,
+    inventory: ['coral-sprout-0', 'coral-sprout-1', 'coral-sprout-2'],
+  }
+  expect(targets(game, state).map((object) => object.id)).toEqual(['coral-bed-0', 'coral-bed-1', 'coral-bed-2'])
+
+  state = nearBed(game, state, 0)
+  state = step(game, state, { type: 'interact' })
+  expect(state).toMatchObject({
+    phase: 'play',
+    progress: 1,
+    inventory: ['coral-sprout-1', 'coral-sprout-2'],
+    flags: { 'coral-bed-0': true },
+  })
+  expect(step(game, state, { type: 'interact' })).toBe(state)
+  expect(targets(game, state).map((object) => object.id)).toEqual(['coral-bed-1', 'coral-bed-2'])
+
+  state = step(game, nearBed(game, state, 1), { type: 'interact' })
+  expect(state).toMatchObject({
+    phase: 'play',
+    progress: 2,
+    inventory: ['coral-sprout-2'],
+    flags: { 'coral-bed-0': true, 'coral-bed-1': true },
+  })
+  state = step(game, nearBed(game, state, 2), { type: 'interact' })
+  expect(state).toMatchObject({
+    phase: 'end',
+    result: 'win',
+    stars: 2,
+    progress: 3,
+    inventory: [],
+    flags: { 'coral-bed-0': true, 'coral-bed-1': true, 'coral-bed-2': true },
+  })
+  expect(step(game, state, { type: 'interact' })).toBe(state)
+  expect(step(game, state, { type: 'reset' })).toEqual(initial(game))
+})

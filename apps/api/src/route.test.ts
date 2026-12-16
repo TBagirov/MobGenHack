@@ -14,6 +14,13 @@ const idea: Idea = {
   goal: 'find',
   mission: 'Найти искры',
 }
+const coralIdea: Idea = {
+  ...idea,
+  themeId: 'ocean',
+  world: 'Океан',
+  goal: 'rescue',
+  mission: 'Оживи кораллы',
+}
 
 function start() {
   const app = buildApp({
@@ -169,4 +176,37 @@ it('сохраняет старую ветку addCache', async () => {
   expect(response.statusCode, response.body).toBe(200)
   expect(response.json().revision).toBe(2)
   expect(response.json().game.quests[0].type).toBe('cache')
+})
+
+it('отклоняет маршрут и тайник для кораллового сада без создания новой версии', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const base = await baseGame(request, sid, coralIdea)
+  expect(base.game.quests.map((quest: { type: string }) => quest.type)).toEqual(['talk', 'collect', 'garden'])
+
+  const cache = await request('generations', sid, {
+    idea: coralIdea,
+    edit: 'addCache',
+    baseVersionId: base.versionId,
+    requestId: randomUUID(),
+    mode: 'rules',
+    format: 'world',
+  })
+  expect(cache.statusCode, cache.body).toBe(400)
+  expect(cache.json().code).toBe('INVALID')
+
+  const route = await request('generations', sid, {
+    idea: coralIdea,
+    edit: { type: 'route', moduleId: 'gift' },
+    baseVersionId: base.versionId,
+    requestId: randomUUID(),
+    mode: 'rules',
+    format: 'world',
+  })
+  expect(route.statusCode, route.body).toBe(400)
+  expect(route.json().code).toBe('INVALID')
+
+  const latest = await request(`games/${base.gameId}/latest-draft`, sid)
+  expect(latest.statusCode, latest.body).toBe(200)
+  expect(latest.json()).toEqual(base)
 })
