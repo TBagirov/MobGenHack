@@ -210,8 +210,10 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     if (action.type !== 'challenge' || q.type !== 'pattern' || !state.challenge) return state
     const { input } = action
     if (!Number.isInteger(input) || input < 0 || input > 3) return state
-    if (input !== q.sequence[state.challenge.position])
+    if (input !== q.sequence[state.challenge.position]) {
+      if (state.challenge.mistake && state.challenge.position === 0) return state
       return { ...state, challenge: { position: 0, mistake: true } }
+    }
     const position = state.challenge.position + 1
     return position === q.sequence.length
       ? finish(game, { ...state, challenge: undefined })

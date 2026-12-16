@@ -1,0 +1,91 @@
+.coop-entry,
+.coop-roles,
+.coop-handoff {
+  min-inline-size: 0;
+}
+.coop-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--leaf);
+}
+.coop-entry p {
+  flex: 1 1 210px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+.coop-roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--leaf);
+}
+.coop-roles > strong {
+  min-inline-size: 0;
+}
+.coop-role-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.coop-role {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+.coop-role[data-active] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--paper);
+}
+.coop-handoff {
+  padding: 18px;
+  border: 2px solid var(--primary);
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: 0 10px 26px -20px var(--ink);
+}
+.coop-handoff h2 {
+  margin: 0;
+  font-size: 1.22rem;
+}
+.coop-handoff p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.05rem;
+}
+.coop-handoff button {
+  width: 100%;
+}
+.coop-outcome {
+  padding: 14px 16px;
+  border: 1.5px solid var(--primary);
+  border-radius: 16px;
+  background: var(--leaf);
+  font-weight: 800;
+}
+.forest-game > :is(.coop-entry, .coop-roles, .coop-handoff) {
+  flex: 0 0 auto;
+}
+@media (max-width: 440px) {
+  .coop-entry button,
+  .coop-handoff button {
+    width: 100%;
+  }
+}
