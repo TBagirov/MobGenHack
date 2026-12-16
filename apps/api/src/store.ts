@@ -5,6 +5,9 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   type Author,
+  type ArchitecturePackage,
+  ArchitecturePackageSchema,
+  ArchitectureViewSchema,
   type Draft,
   type Publication,
   type Feed,
@@ -18,7 +21,7 @@ import {
   LibrarySchema,
   LibraryGameSchema,
 } from '@iskra/contracts'
-import { checkContent, Failure } from './policy'
+import { checkGameContent, Failure } from './policy'
 
 export const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 const missing = () => new Failure(404, 'NOT_FOUND')
@@ -50,7 +53,7 @@ export function openStore(path: string) {
     } catch {
       throw new Failure(500, 'INTERNAL')
     }
-    checkContent(game)
+    checkGameContent(game)
     return game
   }
   function draft(author: string, id: string): Draft {
@@ -104,20 +107,32 @@ export function openStore(path: string) {
     draft,
     latestDraft,
     replay,
+    architecture(author: string, version: string) {
+      const row = db.prepare(`
+        SELECT architectures.body, versions.revision
+        FROM architectures JOIN versions ON versions.id=architectures.version
+        JOIN games ON games.id=versions.gameId WHERE games.author=? AND versions.id=?
+      `).get(author, version) as { body: string; revision: number } | undefined
+      if (!row) throw missing()
+      const { model, catalog, plan, report, digests } = ArchitecturePackageSchema.parse(JSON.parse(row.body))
+      return ArchitectureViewSchema.parse({
+        schemaVersion: 'architecture-view/v1',
+        versionId: version,
+        revision: row.revision,
+        model, catalog, plan, report,
+        digests: { game: digests.game, content: digests.content, plan: digests.plan },
+      })
+    },
     library(author: string): Library {
       const rows = db
         .prepare(
-          `WITH ranked AS (
-             SELECT gameId, revision, body,
-                    ROW_NUMBER() OVER (PARTITION BY gameId ORDER BY revision DESC) AS place,
-                    COUNT(*) OVER (PARTITION BY gameId) AS revisionCount
-             FROM versions
+          `WITH owned AS (
+             SELECT games.id AS gameId, MAX(revision) AS latestRevision, COUNT(*) AS revisionCount
+             FROM games JOIN versions ON versions.gameId=games.id
+             WHERE games.author=? GROUP BY games.id
            )
-           SELECT games.id AS gameId, ranked.body, ranked.revision AS latestRevision,
-                  ranked.revisionCount
-           FROM games
-           JOIN ranked ON ranked.gameId=games.id AND ranked.place=1
-           WHERE games.author=?`,
+           SELECT owned.*, versions.body FROM owned JOIN versions
+           ON versions.gameId=owned.gameId AND versions.revision=owned.latestRevision`,
         )
         .all(author) as {
         gameId: string
@@ -159,13 +174,15 @@ export function openStore(path: string) {
         publishedAt: string | null
       }[]
       if (!rows.length) throw missing()
+      const latest = rows[0]
+      const game = parseGame(latest.body)
       const revisions: LibraryRevision[] = rows.map((row) => {
-        const game = parseGame(row.body)
+        const snapshot = row === latest ? game : parseGame(row.body)
         return {
           versionId: row.versionId,
           revision: row.revision,
-          title: game.title,
-          schemaVersion: game.schemaVersion,
+          title: snapshot.title,
+          schemaVersion: snapshot.schemaVersion,
           source: row.source as LibraryRevision['source'],
           publication:
             row.publicationId && row.publishedAt
@@ -173,8 +190,6 @@ export function openStore(path: string) {
               : null,
         }
       })
-      const latest = rows[0]
-      const game = parseGame(latest.body)
       return LibraryGameSchema.parse({
         gameId,
         title: game.title,
@@ -210,10 +225,12 @@ export function openStore(path: string) {
           hash,
           restored.versionId,
         )
+        db.prepare('INSERT INTO architectures SELECT ?,body FROM architectures WHERE version=?')
+          .run(restored.versionId, versionId)
         return restored
       },
     ),
-    save: db.transaction((author: string, key: string, hash: string, d: Draft) => {
+    save: db.transaction((author: string, key: string, hash: string, d: Draft, plan?: ArchitecturePackage) => {
       const existing = replay(author, key, hash)
       if (existing) return existing
       if (current(d.gameId) !== d.revision - 1) throw conflict()
@@ -226,6 +243,7 @@ export function openStore(path: string) {
         JSON.stringify(d.game),
       )
       db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(author, key, hash, d.versionId)
+      if (plan) db.prepare('INSERT INTO architectures VALUES (?,?)').run(d.versionId, JSON.stringify(plan))
       return d
     }),
     publish: db.transaction((author: Author, version: string, now: number): Publication => {

@@ -1,5 +1,7 @@
 import {
   AuthorSchema,
+  ArchitectureGenerationResultSchema,
+  ArchitectureViewSchema,
   TranscriptSchema,
   CatalogSchema,
   InterpretationSchema,
@@ -74,6 +76,10 @@ export function createApi(onExpired: () => void = () => {}): Api {
     logout: () => request('session', { parse: () => undefined }, undefined, undefined, 'DELETE'),
     parse: (input) => request('ideas/parse', InterpretationSchema, input),
     generate: (input, signal) => request('generations', DraftSchema, input, signal),
+    architectureGenerate: (input, signal) =>
+      request('architecture/generations', ArchitectureGenerationResultSchema, input, signal),
+    architectureView: (id) =>
+      request(`architecture/versions/${encodeURIComponent(id)}`, ArchitectureViewSchema),
     draft: (id) => request(`drafts/${encodeURIComponent(id)}`, DraftSchema),
     latestDraft: (gameId) => request(`games/${encodeURIComponent(gameId)}/latest-draft`, DraftSchema),
     publish: (versionId) => request('publications', PublicationSchema, { versionId }),

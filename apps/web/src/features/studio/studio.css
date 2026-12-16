@@ -12,6 +12,7 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.route-controls button { width: 100%; }
 .world-header button { color: var(--primary); }
 .portraits button { padding: 8px 4px; flex-direction: column; gap: 2px; }
 .studio-world-mode .worlds button {
@@ -129,12 +130,11 @@
 }
 .route-change p { font-size: 1rem; }
 .route-status:empty { display: none; }
-.route-status p:not(.error) { color: var(--muted); }
 .route-controls { margin-top: 2px; }
-.route-controls button { width: 100%; }
 .idea-preview { margin-top: 20px; }
 .idea-preview p { font-size: 1rem; }
 .idea-preview p + p { margin-top: 6px; color: var(--primary); }
+.route-status p:not(.error) { color: var(--muted); }
 .studio-world-mode .studio-mode-switch { margin: 8px 0 0; }
 .studio-world-mode .tabs { margin-block: 12px; }
 @media (min-width: 851px) {

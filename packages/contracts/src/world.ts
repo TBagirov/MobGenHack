@@ -60,6 +60,12 @@ export function supportsWorld({ themeId, goal, mission }: Idea) {
   return worldMission(themeId, mission)?.id === goal
 }
 
+export function supportsArchitecture(idea: Idea) {
+  const forest = worldThemes.find((world) => world.id === 'forest')
+  return forest !== undefined && idea.themeId === forest.id && idea.world === forest.title &&
+    forest.goals.some(({ id, label }) => id === idea.goal && label === idea.mission)
+}
+
 const direction = z.enum(['up', 'down', 'left', 'right'])
 const worldPoint = z.strictObject({ x: z.int().nonnegative(), y: z.int().nonnegative() })
 export const WorldMapSchema = z.strictObject({

@@ -15,7 +15,8 @@ import {
   InterpretationSchema,
   publicationShare,
 } from '@iskra/contracts'
-import { createGenerator, heroes } from '@iskra/generator'
+import { type ArchitectureModel, createGenerator, createRulesArchitectureModel, heroes } from '@iskra/generator'
+import { buildArchitecture } from './architecture'
 import { Failure, createLimiter, checkContent } from './policy'
 import { generateChecked } from './generation'
 import { openStore, digest } from './store'
@@ -27,6 +28,7 @@ type Options = {
   staticDir?: string
   now?: () => number
   generator?: Generator
+  architectureModel?: ArchitectureModel
   timeout?: number
   recognize?: Recognize
   voiceTimeout?: number
@@ -58,6 +60,10 @@ export function buildApp(options: Options) {
   const scale = options.limitScale ?? 1
   const limit = (key: string, max: number) => limiter(key, Math.ceil(max * scale))
   const busy = new Set<string>()
+  const architecture = {
+    db, busy, limit, model: options.architectureModel ?? createRulesArchitectureModel(),
+    timeoutMs: options.timeout ?? 12000,
+  }
   const session = (req: FastifyRequest) => db.session(digest(req.cookies.sid ?? ''), now())
   function auth(req: FastifyRequest) {
     const actor = session(req)
@@ -125,6 +131,10 @@ export function buildApp(options: Options) {
         checkContent(result.idea)
         return result
       })
+      api.post('/architecture/generations', async (req) =>
+        buildArchitecture(architecture, auth(req).id, req.body))
+      api.get('/architecture/versions/:id', async (req) =>
+        db.architecture(auth(req).id, params.parse(req.params).id))
       api.post('/generations', async (req) => {
         const { id: author } = auth(req)
         const input = GenerationRequestSchema.parse(req.body)

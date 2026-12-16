@@ -72,7 +72,7 @@ function expectIndependentCopy(source: unknown, result: unknown, path = 'root') 
   }
 }
 
-function nineWorlds() {
+function worldMissions() {
   return worldThemes.flatMap((theme) =>
     [...theme.goals, ...extraGoals(theme.id)].map((goal) => ({
       ...v3Idea,
@@ -110,9 +110,12 @@ it('inheritMood переносит настроение базы, но не пе
   expect('mood' in plainBase).toBe(false)
 })
 
-it('сохраняет настроение во всех девяти v3-мирах и не меняет механику', () => {
-  const worlds = nineWorlds()
-  expect(worlds).toHaveLength(9)
+it('сохраняет настроение во всех 11 маршрутах v3, включая следы и кораллы', () => {
+  const worlds = worldMissions()
+  expect(worlds).toHaveLength(11)
+  expect(worlds.map(({ mission }) => mission)).toEqual(
+    expect.arrayContaining(['Чей это след?', 'Оживи кораллы']),
+  )
   for (const idea of worlds) {
     const original = buildWorld(idea, `mood-${idea.themeId}-${idea.mission}`)
     const mooded = applyMood(original, 'mysterious')

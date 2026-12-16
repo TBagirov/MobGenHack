@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { IdeaSchema, art, text, hero, goal, theme } from './idea'
 import { GameV3Schema } from './world'
+import { ArchitectureViewSchema } from './architecture'
 import { RouteEditSchema } from './route'
 import { MoodEditSchema, MoodIdSchema } from './mood'
 export * from './world'
@@ -121,6 +122,11 @@ export const DraftSchema = z.strictObject({
   source: z.enum(['rules', 'ollama']),
   game: GameSchema,
 })
+export const ArchitectureGenerationResultSchema = z.strictObject({
+  draft: DraftSchema,
+  architecture: ArchitectureViewSchema,
+}).refine(({ draft, architecture }) => draft.game.schemaVersion === 3 &&
+  draft.versionId === architecture.versionId && draft.revision === architecture.revision)
 export const CardSchema = z.strictObject({
   publicationId: id,
   title: text(3, 48),

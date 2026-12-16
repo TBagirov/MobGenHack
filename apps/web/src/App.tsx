@@ -17,7 +17,7 @@ import {
   PenLine,
   Library as LibraryIcon,
 } from 'lucide-react'
-import type { Api, Catalog, Author, Draft, Publication, LibraryGame } from '@iskra/contracts'
+import type { Api, Catalog, Author, Draft, Publication } from '@iskra/contracts'
 import { publicationShare } from '@iskra/contracts'
 import { message, createApi, RequestError } from './api/client'
 import { Studio } from './features/studio'
@@ -87,7 +87,7 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
   const go = useNavigate()
   const [data, setData] = useState<Draft | Publication>()
   const [error, setError] = useState('')
-  const [detail, setDetail] = useState<LibraryGame>()
+  const [latestRevision, setLatestRevision] = useState<number>()
   const [detailError, setDetailError] = useState('')
   const [checking, setChecking] = useState(kind !== 'p')
   const [attempt, setAttempt] = useState(0)
@@ -96,7 +96,7 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
     void attempt
     setData(undefined)
     setError('')
-    setDetail(undefined)
+    setLatestRevision(undefined)
     setDetailError('')
     setChecking(kind !== 'p')
     if (kind === 'p') {
@@ -115,8 +115,8 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
           if (!current) return
           setData(d)
           try {
-            const result = await api.libraryGame(d.gameId)
-            if (current) setDetail(result)
+            const latest = await api.latestDraft(d.gameId)
+            if (current) setLatestRevision(latest.revision)
           } catch (e) {
             if (current) setDetailError(message(e))
           } finally {
@@ -181,8 +181,8 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
         <Link to={`/library/${data.gameId}`}>Открыть «Мои игры»</Link>
       </section>
     )
-  if (checking || !detail) return <p role="status">Проверяем ревизию…</p>
-  const current = data.revision === detail.latestRevision
+  if (checking || latestRevision === undefined) return <p role="status">Проверяем ревизию…</p>
+  const current = data.revision === latestRevision
   if (kind === 'edit') {
     if (!current)
       return (

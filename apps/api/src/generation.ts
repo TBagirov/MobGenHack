@@ -10,7 +10,7 @@ import {
   type Generator,
 } from '@iskra/contracts'
 import { addCache, applyMood, buildRoute, canWin, inheritMood } from '@iskra/generator'
-import { checkContent, Failure } from './policy'
+import { checkGameContent, Failure } from './policy'
 
 function validateResult(
   game: Game,
@@ -24,7 +24,7 @@ function validateResult(
     !['rules', 'ollama'].includes(source)
   )
     throw new Failure(502, 'GEN_INVALID')
-  checkContent(game)
+  checkGameContent(game)
   return { game, source }
 }
 

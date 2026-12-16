@@ -22,6 +22,8 @@ export {
   type ArchitecturePlanRequest,
 } from './architecture/model'
 export { createOllamaArchitectureModel } from './architecture/ollama-model'
+export { createRulesArchitectureModel } from './architecture/rules'
+export { architectureDigest } from './architecture/catalog'
 export {
   type GenerateArchitectureOptions,
   type GeneratedArchitecture,
