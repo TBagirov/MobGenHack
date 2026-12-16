@@ -1,6 +1,9 @@
 import type { BookGame, Game, GameAction, GameStep, GameV3 } from '@iskra/contracts'
 import { initialWorld, stepWorld, type WorldAction, type WorldState } from './world'
-export { targets, route, type WorldState, type WorldAction } from './world'
+export {
+  CATCH_BOARD_SIZE, targets, route,
+  type CatchState, type PatternState, type WorldState, type WorldAction,
+} from './world'
 
 function firstKind(game: BookGame): 'search' | 'build' | 'choice' {
   const scene = game.scenes[0]

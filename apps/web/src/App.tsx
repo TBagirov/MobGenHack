@@ -11,10 +11,12 @@ import {
 } from 'react-router-dom'
 import { ArrowRight, Shuffle, LogOut, Compass, PenLine } from 'lucide-react'
 import type { Api, Catalog, Author, Draft, Publication } from '@iskra/contracts'
+import { publicationShare } from '@iskra/contracts'
 import { message, createApi, RequestError } from './api/client'
 import { Studio } from './features/studio'
 import { Player } from './features/player'
 import { Gallery } from './features/gallery'
+import { ShareAction } from './features/share'
 import { Illustration } from './art'
 import { Button, Title, ErrorNote } from './ui'
 
@@ -109,17 +111,30 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
         onOpenDraft={(versionId) => go(`/edit/${versionId}`)}
       />
     )
-  const shared = 'publicationId' in data
+  const shared = kind === 'p' && 'publicationId' in data
+  const share = shared ? publicationShare(data, window.location.origin) : undefined
   return (
-    <Player
-      game={data.game}
-      revision={data.revision}
-      nickname={author.nickname}
-      onExit={() => go('/feed')}
-      onEdit={shared ? undefined : () => go(`/edit/${id}`)}
-      onPublish={shared ? undefined : () => api.publish(id)}
-      onRemix={shared ? () => go('/create', { state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 } }) : undefined}
-    />
+    <>
+      {share && (
+        <ShareAction details={share} variant={data.game.schemaVersion === 3 ? 'world' : 'book'} />
+      )}
+      <Player
+        game={data.game}
+        revision={data.revision}
+        nickname={author.nickname}
+        onExit={() => go('/feed')}
+        onEdit={shared ? undefined : () => go(`/edit/${id}`)}
+        onPublish={shared ? undefined : () => api.publish(id)}
+        onRemix={
+          shared
+            ? () =>
+                go('/create', {
+                  state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 },
+                })
+            : undefined
+        }
+      />
+    </>
   )
 }
 export function App() {

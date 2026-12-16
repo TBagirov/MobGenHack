@@ -19,8 +19,9 @@ export const worldThemes: readonly Theme[] = [
 
 export const compass = { id: 'find', label: 'Найти компас' } as const
 export const forestLight = { id: 'find', label: 'Найти лесной огонёк' } as const
+export const forestCatch = { id: 'find', label: 'Поймай искру' } as const
 export function extraGoals(themeId: string): Theme['goals'] {
-  if (themeId === 'forest') return [forestLight]
+  if (themeId === 'forest') return [forestLight, forestCatch]
   return themeId === 'ocean' ? [compass] : []
 }
 
@@ -31,6 +32,7 @@ const aliases: Record<string, readonly string[]> = {
   'Собрать плот': ['построить плот'],
   'Найти искры': ['найти три искры', 'собрать искры'],
   [compass.label]: ['найти потерянный компас'],
+  [forestCatch.label]: ['поймать искру', 'поймай искру', 'догнать искру'],
 }
 
 export function worldMission(themeId: string, mission: string) {

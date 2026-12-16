@@ -9,6 +9,7 @@ const idea: Idea = {
   goal: 'find', mission: 'Найти искры',
 }
 const rescueIdea: Idea = { ...idea, goal: 'rescue', mission: 'Помочь совёнку вернуться в гнездо' }
+const catchIdea: Idea = { ...idea, goal: 'find', mission: 'Поймай искру' }
 
 it('20 разных Лесов: смена цели сохраняет карту и меняет порядок прохождения', () => {
   const maps = new Set<string>()
@@ -30,6 +31,26 @@ it('20 разных Лесов: смена цели сохраняет карт�
     maps.add(find.map.tiles)
   }
   expect(maps.size).toBe(20)
+})
+
+it('20 разных Лесов: погоня за искрой проходима, сохраняет карту и имеет три задания', () => {
+  for (let i = 0; i < 20; i++) {
+    const seed = `seed-${i}`
+    const find = buildWorld(idea, seed)
+    const game = buildWorld(catchIdea, seed)
+    expect(game.map).toEqual(find.map)
+    expect(game.start).toEqual(find.start)
+    expect(game.quests.map((q) => q.type)).toEqual(['talk', 'collect', 'catch'])
+    expect(game.objects.map((o) => o.label)).toEqual([
+      'Светящийся цветок', 'Светящийся цветок', 'Светящийся цветок', 'Лесная искра',
+    ])
+    const quest = game.quests.at(-1)
+    if (quest?.type !== 'catch') throw Error('Нет погони за искрой')
+    expect(quest.attempts).toBe(12)
+    expect(canWin(game)).toBe(true)
+    const impossible = { ...game, quests: [...game.quests.slice(0, -1), { ...quest, attempts: 1 }] }
+    expect(canWin(impossible)).toBe(false)
+  }
 })
 
 const oceanIdea = { ...rescueIdea, themeId: 'ocean', world: 'Океан', mission: 'Помочь китёнку' }

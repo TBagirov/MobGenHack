@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import examples from '../../../spec/worlds.json'
-import { GameV3Schema, reachable } from './index'
+import { extraGoals, GameV3Schema, reachable, worldMission } from './index'
 
 const sample = () => GameV3Schema.parse(examples[0])
 
@@ -57,4 +57,11 @@ it('обход не перепрыгивает на другую строку и
   const map = { width: 3, height: 2, tiles: 'gbfgww' }
   expect(reachable(map, { x: 2, y: 0 }).size).toBe(4)
   expect(reachable({ ...map, tiles: 'gwfgww' }, { x: 2, y: 0 })).toEqual(new Set(['2,0']))
+})
+
+it('регистрирует «Поймай искру» среди лесных целей и узнаёт её формулировки', () => {
+  expect(extraGoals('forest')).toContainEqual({ id: 'find', label: 'Поймай искру' })
+  for (const phrase of ['Поймай искру', 'поймать искру', 'догнать искру'])
+    expect(worldMission('forest', phrase)).toEqual({ id: 'find', label: 'Поймай искру' })
+  expect(worldMission('ocean', 'Поймай искру')).toBeUndefined()
 })

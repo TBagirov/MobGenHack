@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { it, expect, afterEach, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { canWin, createGenerator } from '@iskra/generator'
@@ -13,8 +13,13 @@ import { checkContent } from './policy'
 const origin = 'http://localhost:3000'
 const opened: ReturnType<typeof buildApp>[] = []
 const temp: string[] = []
-function start(dbPath = ':memory:', generator = createGenerator(), now = Date.now) {
-  const app = buildApp({ dbPath, origin, generator, now, timeout: 80 })
+function start(
+  dbPath = ':memory:',
+  generator = createGenerator(),
+  now = Date.now,
+  staticDir?: string,
+) {
+  const app = buildApp({ dbPath, origin, generator, now, staticDir, timeout: 80 })
   opened.push(app)
   async function request(path: string, sid = '', payload?: object) {
     return app.inject({
@@ -564,4 +569,58 @@ it('v2-сборка: генерация, чтение, публикация и �
   } finally {
     db.close()
   }
+})
+
+it('отдаёт публичную страницу с метаданными снимка, не раскрывая черновик', async () => {
+  const staticDir = mkdtempSync(join(tmpdir(), 'iskra-public-'))
+  temp.push(staticDir)
+  writeFileSync(
+    join(staticDir, 'index.html'),
+    '<!doctype html><html lang="ru"><head><title>Искра — создай своё приключение</title></head><body><div id="root"></div></body></html>',
+  )
+  const { app, login, request } = start(':memory:', createGenerator(), Date.now, staticDir)
+  const sid = await login()
+  const created = await request('generations', sid, input())
+  expect(created.statusCode, created.body).toBe(200)
+  const draft = created.json()
+  const published = await request('publications', sid, { versionId: draft.versionId })
+  expect(published.statusCode, published.body).toBe(200)
+  const publication = published.json()
+
+  const page = await app.inject({
+    method: 'GET',
+    url: `/p/${publication.publicationId}`,
+    headers: { host: 'attacker.example' },
+  })
+  expect(page.statusCode, page.body).toBe(200)
+  expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
+  expect(page.body.match(/<title>/g)).toHaveLength(1)
+  expect(page.body).toContain(`<title>${publication.title} — Искра</title>`)
+  expect(page.body).toContain(
+    `<link rel="canonical" href="${origin}/p/${publication.publicationId}">`,
+  )
+  expect(page.body).toContain(`<meta property="og:title" content="${publication.title}">`)
+  expect(page.body).toContain(`<meta property="og:url" content="${origin}/p/${publication.publicationId}">`)
+  expect(page.body).toContain(`<meta property="og:image" content="${origin}/share-card.png">`)
+  expect(page.body).toContain(`от ${publication.nickname} в «Искре»`)
+  expect(page.body).not.toContain('attacker.example')
+
+  const draftPage = await app.inject({ method: 'GET', url: `/p/${draft.versionId}` })
+  expect(draftPage.statusCode).toBe(200)
+  expect(draftPage.body).toContain('<title>Искра — создай своё приключение</title>')
+  expect(draftPage.body).not.toContain(`<meta property="og:title"`)
+  expect(draftPage.body).not.toContain(draft.game.title)
+
+  const missing = await app.inject({ method: 'GET', url: `/p/${randomUUID()}` })
+  expect(missing.statusCode).toBe(200)
+  expect(missing.body).toContain('<title>Искра — создай своё приключение</title>')
+  const invalid = await app.inject({ method: 'GET', url: '/p/not-a-uuid' })
+  expect(invalid.statusCode).toBe(200)
+  expect(invalid.body).toContain('<title>Искра — создай своё приключение</title>')
+
+  const privateApi = await app.inject({
+    method: 'GET',
+    url: `/api/v1/publications/${publication.publicationId}`,
+  })
+  expect(privateApi.statusCode).toBe(401)
 })

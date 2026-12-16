@@ -1,4 +1,4 @@
-import { compass, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
+import { compass, forestCatch, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
 import { canWin } from './pilot'
 import { lightPlan } from './light'
 export { canWin } from './pilot'
@@ -56,6 +56,37 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
   const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
   if (worldMission(idea.themeId, idea.mission)?.label === forestLight.label)
     return { ...world, ...lightPlan(point) }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestCatch.label) {
+    const flowers = [point(-7, 0), point(-7, -7), point(7, -7)].map<GameV3['objects'][number]>((pos, i) => ({
+      ...pos, id: `flower-${i}`, kind: 'sparkle', label: 'Светящийся цветок',
+    }))
+    const spark = { ...point(7, 0), id: 'spark', kind: 'sparkle' as const, label: 'Лесная искра' }
+    return {
+      ...world,
+      title: 'Поймай искру',
+      winText: 'Искра поймана! Лес снова наполнен тёплым светом.',
+      npcs: [{ ...owl, lines: [
+        `${idea.heroName}, искра вырвалась из фонаря и спряталась в роще.`,
+        'Три светящихся цветка покажут след. Затем догони искру!',
+      ] }],
+      objects: [...flowers, spark],
+      quests: [
+        {
+          type: 'talk', npcId: owl.id, star: 1, text: 'Узнай, где спряталась искра',
+          hint: 'Подойди к сове у тропинки и нажми «Действие».',
+        },
+        {
+          type: 'collect', objectIds: flowers.map((flower) => flower.id), star: 1,
+          text: 'Собери три светящихся цветка',
+          hint: 'Ищи след искры на тропинках. Перейди ручей по мосту.',
+        },
+        {
+          type: 'catch', objectId: spark.id, attempts: 12, star: 1,
+          text: 'Догони лесную искру', hint: 'Подойди к искре и нажми «Поймать».',
+        },
+      ],
+    }
+  }
   const talk: WorldQuest = {
     type: 'talk', npcId: owl.id, star: 1, text: 'Поговори с совой',
     hint: 'Подойди к сове у тропинки и нажми «Действие».',

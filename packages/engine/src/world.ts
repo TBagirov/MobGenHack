@@ -5,6 +5,16 @@ export type PatternState = {
   readonly mistake: boolean
 }
 
+export const CATCH_BOARD_SIZE = 5
+
+export type CatchState = {
+  readonly hero: Point
+  readonly spark: Point
+  readonly left: number
+  readonly pace: number
+  readonly escaped: boolean
+}
+
 export type WorldState = {
   readonly hero: Point & { facing: Direction }
   readonly phase: 'play' | 'dialogue' | 'challenge' | 'end'
@@ -18,6 +28,7 @@ export type WorldState = {
   readonly follower?: Point & { readonly id: string }
   readonly ending?: string
   readonly challenge?: PatternState
+  readonly catch?: CatchState
   readonly result?: 'win'
 }
 
@@ -27,6 +38,7 @@ export type WorldAction =
   | { type: 'returnToPier' }
   | { type: 'choose'; i: number }
   | { type: 'challenge'; input: number }
+  | { type: 'pursuit'; dir: Direction }
   | { type: 'close' }
   | { type: 'reset' }
 
@@ -86,6 +98,8 @@ export function targets(game: GameV3, state: WorldState) {
   }
   if (q.type === 'talk' || q.type === 'deliver')
     return game.npcs.filter((npc) => npc.id === q.npcId)
+  if (q.type === 'catch')
+    return game.objects.filter((o) => o.id === q.objectId && state.flags[o.id] !== true)
   const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
   return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
 }
@@ -128,6 +142,35 @@ function finish(game: GameV3, state: WorldState): WorldState {
   return { ...state, stars, phase: 'play', progress: 0, questIndex: state.questIndex + 1 }
 }
 
+function moveSpark(spark: Point, hero: Point): Point {
+  let best = spark
+  let bestDistance = -1
+  for (const dir of directions) {
+    const [dx, dy] = delta[dir]
+    const x = spark.x + dx
+    const y = spark.y + dy
+    if (x < 0 || y < 0 || x >= CATCH_BOARD_SIZE || y >= CATCH_BOARD_SIZE || (x === hero.x && y === hero.y))
+      continue
+    const candidate = { x, y }
+    const candidateDistance = distance(candidate, hero)
+    if (candidateDistance > bestDistance) {
+      best = candidate
+      bestDistance = candidateDistance
+    }
+  }
+  return best
+}
+
+function startCatch(attempts: number): CatchState {
+  return {
+    hero: { x: 0, y: CATCH_BOARD_SIZE - 1 },
+    spark: { x: CATCH_BOARD_SIZE - 1, y: 0 },
+    left: attempts,
+    pace: 0,
+    escaped: false,
+  }
+}
+
 export function stepWorld(game: GameV3, state: WorldState, action: WorldAction | GameAction): WorldState {
   if (action.type === 'reset') return initialWorld(game)
   if (state.phase === 'end') return state
@@ -145,7 +188,25 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     return progress === npc.lines.length ? finish(game, state) : { ...state, progress }
   }
   if (state.phase === 'challenge') {
-    if (action.type === 'close') return { ...state, phase: 'play', challenge: undefined }
+    if (action.type === 'close')
+      return { ...state, phase: 'play', challenge: undefined, catch: undefined }
+    if (q.type === 'catch') {
+      if (action.type !== 'pursuit' || !state.catch) return state
+      const challenge = state.catch
+      const [dx, dy] = delta[action.dir]
+      const x = challenge.hero.x + dx
+      const y = challenge.hero.y + dy
+      if (x < 0 || y < 0 || x >= CATCH_BOARD_SIZE || y >= CATCH_BOARD_SIZE) return state
+      const hero = { x, y }
+      if (hero.x === challenge.spark.x && hero.y === challenge.spark.y)
+        return finish(game, { ...state, catch: undefined })
+      const left = challenge.left - 1
+      if (left === 0)
+        return { ...state, catch: { ...startCatch(q.attempts), escaped: true } }
+      const pace = (challenge.pace + 1) % 2
+      const spark = pace === 0 ? moveSpark(challenge.spark, hero) : challenge.spark
+      return { ...state, catch: { hero, spark, left, pace, escaped: false } }
+    }
     if (action.type !== 'challenge' || q.type !== 'pattern' || !state.challenge) return state
     const { input } = action
     if (!Number.isInteger(input) || input < 0 || input > 3) return state
@@ -170,6 +231,8 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     return { ...state, phase: 'challenge', challenge: { position: 0, mistake: false } }
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
+  if (q.type === 'catch')
+    return { ...state, phase: 'challenge', catch: startCatch(q.attempts) }
   if (q.type === 'cache')
     return finish(game, { ...state, flags: { ...state.flags, [q.targetId]: true } })
   if (q.type === 'fork') {

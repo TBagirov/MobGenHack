@@ -86,6 +86,14 @@ const actions = {
       <circle cx="36" cy="35" r="8" fill="#fb8265" />
     </>,
   },
+  catch: {
+    label: 'Поймать',
+    picture: <>
+      <path fill="#ffe063" d="m24 4 5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1Z" />
+      <path fill="#fff3dc" d="M6 31q8-8 17-1l9 7q3 3-1 5l-9-2 8 5q3 3-1 5l-14-7-9 2Z" />
+      <path fill="#4ab7ae" d="m2 34 7-6 10 11-7 7Z" />
+    </>,
+  },
 }
 
 export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: WorldState) {
@@ -108,9 +116,9 @@ export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: W
     case 'deliver':
     case 'pattern':
     case 'talk':
+    case 'catch':
       return actions[quest.type]
     case 'escort':
-    case 'catch':
     case 'maze':
       return undefined
   }

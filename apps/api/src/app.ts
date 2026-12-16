@@ -3,6 +3,8 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import assets from '@fastify/static'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import {
   type Generator,
@@ -10,11 +12,13 @@ import {
   supportsWorld,
   CatalogSchema,
   InterpretationSchema,
+  publicationShare,
 } from '@iskra/contracts'
 import { createGenerator, heroes } from '@iskra/generator'
 import { Failure, createLimiter, checkContent } from './policy'
 import { generateChecked } from './generation'
 import { openStore, digest } from './store'
+import { renderPublicDocument } from './public-document'
 
 type Options = {
   dbPath: string
@@ -177,7 +181,25 @@ export function buildApp(options: Options) {
     },
     { prefix: '/api/v1' },
   )
-  if (options.staticDir) app.register(assets, { root: options.staticDir })
+  if (options.staticDir) {
+    const staticDir = options.staticDir
+    const template = () => readFileSync(join(staticDir, 'index.html'), 'utf8')
+    app.get('/p/:id', async (req, reply) => {
+      const parsed = params.safeParse(req.params)
+      if (!parsed.success) return reply.type('text/html; charset=utf-8').send(template())
+      try {
+        const publication = db.publication(parsed.data.id)
+        return reply
+          .type('text/html; charset=utf-8')
+          .send(renderPublicDocument(template(), publicationShare(publication, options.origin)))
+      } catch (error) {
+        if (error instanceof Failure && error.status === 404)
+          return reply.type('text/html; charset=utf-8').send(template())
+        throw error
+      }
+    })
+    app.register(assets, { root: staticDir })
+  }
   app.setNotFoundHandler((req, reply) => {
     if (
       options.staticDir &&

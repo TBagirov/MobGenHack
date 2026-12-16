@@ -43,3 +43,14 @@ it('не принимает название места за имя героя �
   expect(parsed.idea).toMatchObject({ world: 'Мастерская облаков', heroName: 'Кот' })
   expect(parsed.needsReview).toBe(true)
 })
+
+it.each([
+  'Кот хочет поймать искру в лесу',
+  'Кот, поймай искру в лесу',
+  'Кот хочет догнать искру в лесу',
+])('канонизирует погоню за искрой: %s', (phrase) => {
+  expect(gen.parse(phrase)).toMatchObject({
+    idea: { themeId: 'forest', goal: 'find', mission: 'Поймай искру' },
+    needsReview: false,
+  })
+})

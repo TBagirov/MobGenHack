@@ -3,6 +3,7 @@ import type { Direction, GameV3, PlayerProps } from '@iskra/contracts'
 import { initial, route, step, targets, type WorldAction, type WorldState } from '@iskra/engine'
 import { Button, ErrorNote, Title } from '../ui'
 import { message } from '../api/client'
+import { CatchChallenge } from './catch'
 import { PatternChallenge } from './pattern'
 import { drawWorld } from './render'
 import { questAction } from './actions'
@@ -133,6 +134,17 @@ export function WorldPlayer(props: Props) {
         dispatch({ type: 'close' })
         return
       }
+      if (state.phase === 'challenge' && quest.type === 'catch') {
+        if (document.hidden) return
+        const dir = keys[event.code]
+        if (!dir) return
+        event.preventDefault()
+        if (!event.repeat) {
+          stop()
+          dispatch({ type: 'pursuit', dir })
+        }
+        return
+      }
       if (!playing || document.hidden) return
       const dir = keys[event.code]
       if (dir) {
@@ -160,7 +172,7 @@ export function WorldPlayer(props: Props) {
       window.removeEventListener('blur', stop)
       document.removeEventListener('visibilitychange', stop)
     }
-  }, [playing, stop, walk])
+  }, [playing, quest.type, state.phase, stop, walk])
   return (
     <section className="forest-game">
       <div className="forest-hud">
@@ -229,6 +241,14 @@ export function WorldPlayer(props: Props) {
             quest={quest}
             attempt={state.challenge}
             onInput={(input) => dispatch({ type: 'challenge', input })}
+            onClose={() => dispatch({ type: 'close' })}
+          />
+        )}
+        {state.phase === 'challenge' && state.catch && quest.type === 'catch' && (
+          <CatchChallenge
+            quest={quest}
+            state={state.catch}
+            onMove={(dir) => { stop(); dispatch({ type: 'pursuit', dir }) }}
             onClose={() => dispatch({ type: 'close' })}
           />
         )}

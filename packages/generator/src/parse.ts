@@ -1,4 +1,4 @@
-import { worldMission, type Hero, type Idea, type Interpretation, type ThemePack } from '@iskra/contracts'
+import { forestCatch, worldMission, type Hero, type Idea, type Interpretation, type ThemePack } from '@iskra/contracts'
 
 export const heroes: { id: Hero; label: string }[] = [
   { id: 'fox', label: 'Лисёнок' },
@@ -8,7 +8,7 @@ export const heroes: { id: Hero; label: string }[] = [
 ]
 const forms = [/^(лис[аы]?|лисенок)$/u, /^робот$/u, /^(кот|кошка|котенок)$/u, /^(сова|совенок)$/u]
 const verbs =
-  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|собирает|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит)\s+(.+)/iu
+  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|собирает|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит|поймать|поймай|догнать)\s+(.+)/iu
 const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('')
@@ -85,7 +85,11 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
           ? 'Починить'
           : 'Построить'
       : goal === 'find'
-        ? 'Найти'
+        ? /пойм/.test(verb)
+          ? 'Поймать'
+          : /догн/.test(verb)
+            ? 'Догнать'
+            : 'Найти'
         : /спас/.test(verb)
           ? 'Спасти'
           : /верн/.test(verb)
@@ -106,5 +110,9 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     goal: canonical?.id ?? goal,
     mission: canonical?.label ?? cut(mission.length >= 3 ? mission : raw, 80),
   }
-  return { idea, needsReview: !actor || !match || !pack || mission.length > 80 || !exact }
+  const canonicalCatch = canonical?.label === forestCatch.label
+  return {
+    idea,
+    needsReview: !actor || !match || !pack || mission.length > 80 || (!exact && !canonicalCatch),
+  }
 }
