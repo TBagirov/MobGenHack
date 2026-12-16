@@ -8,9 +8,15 @@ import {
   type Draft,
   type Publication,
   type Feed,
+  type Library,
+  type LibraryGame,
+  type LibraryGameSummary,
+  type LibraryRevision,
   GameSchema,
   PublicationSchema,
   CardSchema,
+  LibrarySchema,
+  LibraryGameSchema,
 } from '@iskra/contracts'
 import { checkContent, Failure } from './policy'
 
@@ -37,6 +43,16 @@ export function openStore(path: string) {
       ).latest ?? 0
     )
   }
+  function parseGame(body: string): Draft['game'] {
+    let game: Draft['game']
+    try {
+      game = GameSchema.parse(JSON.parse(body))
+    } catch {
+      throw new Failure(500, 'INTERNAL')
+    }
+    checkContent(game)
+    return game
+  }
   function draft(author: string, id: string): Draft {
     const row = db
       .prepare(
@@ -45,14 +61,7 @@ export function openStore(path: string) {
       .get(author, id) as (Omit<Draft, 'game'> & { body: string }) | undefined
     if (!row) throw missing()
     const { body, ...fields } = row
-    let game: Draft['game']
-    try {
-      game = GameSchema.parse(JSON.parse(body))
-    } catch {
-      throw new Failure(500, 'INTERNAL')
-    }
-    checkContent(game)
-    return { ...fields, game }
+    return { ...fields, game: parseGame(body) }
   }
   function replay(author: string, key: string, hash: string) {
     const row = db
@@ -85,6 +94,115 @@ export function openStore(path: string) {
     },
     draft,
     replay,
+    library(author: string): Library {
+      const rows = db
+        .prepare(
+          `WITH ranked AS (
+             SELECT gameId, revision, body,
+                    ROW_NUMBER() OVER (PARTITION BY gameId ORDER BY revision DESC) AS place,
+                    COUNT(*) OVER (PARTITION BY gameId) AS revisionCount
+             FROM versions
+           )
+           SELECT games.id AS gameId, ranked.body, ranked.revision AS latestRevision,
+                  ranked.revisionCount
+           FROM games
+           JOIN ranked ON ranked.gameId=games.id AND ranked.place=1
+           WHERE games.author=?`,
+        )
+        .all(author) as {
+        gameId: string
+        body: string
+        latestRevision: number
+        revisionCount: number
+      }[]
+      const items: LibraryGameSummary[] = rows.map((row) => {
+        const game = parseGame(row.body)
+        return {
+          gameId: row.gameId,
+          title: game.title,
+          art: game.art,
+          hero: game.idea.hero,
+          latestRevision: row.latestRevision,
+          revisionCount: row.revisionCount,
+        }
+      })
+      items.sort((a, b) => a.title.localeCompare(b.title, 'ru') || a.gameId.localeCompare(b.gameId))
+      return LibrarySchema.parse({ items })
+    },
+    libraryGame(author: string, gameId: string): LibraryGame {
+      const rows = db
+        .prepare(
+          `SELECT versions.id AS versionId, versions.revision, versions.source, versions.body,
+                  publications.id AS publicationId, publications.publishedAt
+           FROM versions
+           JOIN games ON games.id=versions.gameId
+           LEFT JOIN publications ON publications.version=versions.id
+           WHERE games.author=? AND versions.gameId=?
+           ORDER BY versions.revision DESC`,
+        )
+        .all(author, gameId) as {
+        versionId: string
+        revision: number
+        source: string
+        body: string
+        publicationId: string | null
+        publishedAt: string | null
+      }[]
+      if (!rows.length) throw missing()
+      const revisions: LibraryRevision[] = rows.map((row) => {
+        const game = parseGame(row.body)
+        return {
+          versionId: row.versionId,
+          revision: row.revision,
+          title: game.title,
+          schemaVersion: game.schemaVersion,
+          source: row.source as LibraryRevision['source'],
+          publication:
+            row.publicationId && row.publishedAt
+              ? { publicationId: row.publicationId, publishedAt: row.publishedAt }
+              : null,
+        }
+      })
+      const latest = rows[0]
+      const game = parseGame(latest.body)
+      return LibraryGameSchema.parse({
+        gameId,
+        title: game.title,
+        art: game.art,
+        hero: game.idea.hero,
+        latestRevision: latest.revision,
+        revisionCount: revisions.length,
+        revisions,
+      })
+    },
+    restore: db.transaction(
+      (author: string, key: string, hash: string, versionId: string, expectedLatestRevision: number) => {
+        const existing = replay(author, key, hash)
+        if (existing) return existing
+        const target = draft(author, versionId)
+        const latest = current(target.gameId)
+        if (latest !== expectedLatestRevision || target.revision === latest) throw conflict()
+        const restored: Draft = {
+          ...target,
+          versionId: randomUUID(),
+          revision: latest + 1,
+        }
+        db.prepare('INSERT INTO versions VALUES (?,?,?,?,?)').run(
+          restored.versionId,
+          restored.gameId,
+          restored.revision,
+          restored.source,
+          JSON.stringify(restored.game),
+        )
+        db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(
+          author,
+          key,
+          hash,
+          restored.versionId,
+        )
+        return restored
+      },
+    ),
     save: db.transaction((author: string, key: string, hash: string, d: Draft) => {
       const existing = replay(author, key, hash)
       if (existing) return existing

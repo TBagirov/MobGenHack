@@ -57,6 +57,13 @@ nav a,
   align-items: center;
   gap: 10px;
 }
+nav {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+nav a {
+  min-width: 0;
+}
 header,
 .status,
 .nickname {
@@ -449,6 +456,12 @@ article h2 {
   }
   header .plain {
     padding: 6px;
+  }
+  header {
+    gap: 6px;
+  }
+  nav {
+    gap: 4px;
   }
 }
 @media (max-width: 355px) {

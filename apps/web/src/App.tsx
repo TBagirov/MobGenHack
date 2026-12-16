@@ -9,12 +9,20 @@ import {
   useNavigate,
   useParams,
 } from 'react-router-dom'
-import { ArrowRight, Shuffle, LogOut, Compass, PenLine } from 'lucide-react'
-import type { Api, Catalog, Author, Draft, Publication } from '@iskra/contracts'
+import {
+  ArrowRight,
+  Shuffle,
+  LogOut,
+  Compass,
+  PenLine,
+  Library as LibraryIcon,
+} from 'lucide-react'
+import type { Api, Catalog, Author, Draft, Publication, LibraryGame } from '@iskra/contracts'
 import { message, createApi, RequestError } from './api/client'
 import { Studio } from './features/studio'
 import { Player } from './features/player'
 import { Gallery } from './features/gallery'
+import { Library } from './features/library'
 import { Illustration } from './art'
 import { Button, Title, ErrorNote } from './ui'
 
@@ -77,20 +85,52 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
   const go = useNavigate()
   const [data, setData] = useState<Draft | Publication>()
   const [error, setError] = useState('')
+  const [detail, setDetail] = useState<LibraryGame>()
+  const [detailError, setDetailError] = useState('')
+  const [checking, setChecking] = useState(kind !== 'p')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
-    const load = kind === 'p' ? api.publication(id) : api.draft(id)
-    load
-      .then((d) => {
-        if (current) setData(d)
-      })
-      .catch((e) => {
-        if (current) setError(message(e))
-      })
+    void attempt
+    setData(undefined)
+    setError('')
+    setDetail(undefined)
+    setDetailError('')
+    setChecking(kind !== 'p')
+    if (kind === 'p') {
+      api
+        .publication(id)
+        .then((d) => {
+          if (current) setData(d)
+        })
+        .catch((e) => {
+          if (current) setError(message(e))
+        })
+    } else {
+      api
+        .draft(id)
+        .then(async (d) => {
+          if (!current) return
+          setData(d)
+          try {
+            const result = await api.libraryGame(d.gameId)
+            if (current) setDetail(result)
+          } catch (e) {
+            if (current) setDetailError(message(e))
+          } finally {
+            if (current) setChecking(false)
+          }
+        })
+        .catch((e) => {
+          if (!current) return
+          setError(message(e))
+          setChecking(false)
+        })
+    }
     return () => {
       current = false
     }
-  }, [id, kind, api])
+  }, [id, kind, api, attempt])
   if (error)
     return (
       <>
@@ -99,21 +139,75 @@ function GameRoute({ api, catalog, author, kind }: Context & { kind: 'play' | 'e
       </>
     )
   if (!data) return <p role="status">Открываем игру…</p>
-  if (kind === 'edit' && 'versionId' in data)
+  if (kind === 'p') {
+    const shared = 'publicationId' in data
+    return (
+      <Player
+        game={data.game}
+        revision={data.revision}
+        nickname={author.nickname}
+        onExit={() => go('/feed')}
+        onEdit={shared ? undefined : () => go(`/edit/${id}`)}
+        onPublish={shared ? undefined : () => api.publish(id)}
+        onRemix={shared ? () => go('/create', { state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 } }) : undefined}
+      />
+    )
+  }
+  if (!('versionId' in data)) return <p role="status">Открываем игру…</p>
+  if (detailError)
+    return (
+      <section className="version-notice stack">
+        <h1>Не получилось проверить ревизию</h1>
+        <ErrorNote error={detailError} />
+        <Button onClick={() => setAttempt((value) => value + 1)}>Повторить</Button>
+        <Link to={`/library/${data.gameId}`}>Открыть «Мои игры»</Link>
+      </section>
+    )
+  if (checking || !detail) return <p role="status">Проверяем ревизию…</p>
+  const current = data.revision === detail.latestRevision
+  if (kind === 'edit') {
+    if (!current)
+      return (
+        <section className="book version-screen">
+          <section className="page stack">
+            <Title>Это старая ревизия</Title>
+            <p>
+              Редактировать можно только последнюю версию. Восстанови эту ревизию в «Моих играх»,
+              чтобы создать новую.
+            </p>
+            <Link className="library-action" to={`/library/${data.gameId}`}>
+              Открыть «Мои игры»
+            </Link>
+          </section>
+        </section>
+      )
     return (
       <Studio api={api} catalog={catalog} base={data} onReady={(d) => go(`/play/${d.versionId}`)} />
     )
-  const shared = 'publicationId' in data
+  }
   return (
-    <Player
-      game={data.game}
-      revision={data.revision}
-      nickname={author.nickname}
-      onExit={() => go('/feed')}
-      onEdit={shared ? undefined : () => go(`/edit/${id}`)}
-      onPublish={shared ? undefined : () => api.publish(id)}
-      onRemix={shared ? () => go('/create', { state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 } }) : undefined}
-    />
+    <>
+      {!current && (
+        <section className="version-notice stack">
+          <h2>Это старая ревизия</h2>
+          <p>Её можно пройти, а восстановить как новую версию — в «Моих играх».</p>
+          <Link className="library-action" to={`/library/${data.gameId}`}>
+            Открыть в «Моих играх»
+          </Link>
+        </section>
+      )}
+      <Player
+        game={data.game}
+        revision={data.revision}
+        nickname={author.nickname}
+        onExit={() => go('/feed')}
+        onEdit={current ? () => go(`/edit/${data.versionId}`) : undefined}
+        onPublish={() => api.publish(data.versionId)}
+        onRemix={() =>
+          go('/create', { state: { idea: data.game.idea, book: data.game.schemaVersion !== 3 } })
+        }
+      />
+    </>
   )
 }
 export function App() {
@@ -185,6 +279,10 @@ export function App() {
               <Compass />
               Лента
             </NavLink>
+            <NavLink to="/library">
+              <LibraryIcon />
+              Мои игры
+            </NavLink>
           </nav>
           <Button
             className="plain"
@@ -232,6 +330,8 @@ export function App() {
               />
             }
           />
+          <Route path="/library" element={<Library api={api} />} />
+          <Route path="/library/:gameId" element={<Library api={api} />} />
           {(['play', 'edit', 'p'] as const).map((kind) => (
             <Route
               key={kind}

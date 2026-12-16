@@ -6,6 +6,8 @@ import {
   DraftSchema,
   PublicationSchema,
   FeedSchema,
+  LibrarySchema,
+  LibraryGameSchema,
   ApiErrorSchema,
   type Api,
   type ErrorCode,
@@ -77,6 +79,15 @@ export function createApi(onExpired: () => void = () => {}): Api {
     feed: (cursor) =>
       request(cursor ? `feed?cursor=${encodeURIComponent(cursor)}` : 'feed', FeedSchema),
     publication: (id) => request(`publications/${encodeURIComponent(id)}`, PublicationSchema),
+    library: () => request('library', LibrarySchema),
+    libraryGame: (gameId) =>
+      request(`library/${encodeURIComponent(gameId)}`, LibraryGameSchema),
+    restore: (versionId, input) =>
+      request(
+        `library/versions/${encodeURIComponent(versionId)}/restore`,
+        DraftSchema,
+        input,
+      ),
     transcribe: (audio, signal) => request('voice', TranscriptSchema, audio, signal),
   }
 }
