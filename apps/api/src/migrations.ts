@@ -2,10 +2,11 @@ import type Database from 'better-sqlite3'
 
 export function migrate(db: Database.Database) {
   const version = db.pragma('user_version', { simple: true })
-  if (version === 1) return
-  if (version !== 0) throw new Error('Неизвестная версия базы данных')
+  if (version === 2) return
+  if (version !== 0 && version !== 1) throw new Error('Неизвестная версия базы данных')
   db.transaction(() => {
-    db.exec(`
+    if (version === 0)
+      db.exec(`
  CREATE TABLE IF NOT EXISTS authors(id TEXT PRIMARY KEY, nickname TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, author TEXT REFERENCES authors(id), expires INTEGER);
  CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, author TEXT REFERENCES authors(id));
@@ -14,7 +15,12 @@ export function migrate(db: Database.Database) {
  CREATE TABLE IF NOT EXISTS publications(id TEXT PRIMARY KEY, version TEXT UNIQUE REFERENCES versions(id), body TEXT NOT NULL, publishedAt TEXT);
  CREATE INDEX IF NOT EXISTS timeline ON publications(publishedAt DESC,id DESC);
  `)
-
-    db.pragma('user_version=1')
+    db.exec(`
+CREATE TABLE IF NOT EXISTS architectures(
+  versionId TEXT PRIMARY KEY REFERENCES versions(id),
+  body TEXT NOT NULL
+);
+`)
+    db.pragma('user_version=2')
   })()
 }

@@ -4,6 +4,9 @@ import { randomUUID, createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
+  type ArchitectureGenerationResult,
+  type ArchitecturePackage,
+  type ArchitectureView,
   type Author,
   type Draft,
   type Publication,
@@ -13,12 +16,14 @@ import {
   type LibraryGameSummary,
   type LibraryRevision,
   GameSchema,
+  ArchitecturePackageSchema,
+  ArchitectureViewSchema,
   PublicationSchema,
   CardSchema,
   LibrarySchema,
   LibraryGameSchema,
 } from '@iskra/contracts'
-import { checkContent, Failure } from './policy'
+import { checkGameContent, Failure } from './policy'
 
 export const digest = (text: string) => createHash('sha256').update(text).digest('hex')
 const missing = () => new Failure(404, 'NOT_FOUND')
@@ -50,7 +55,7 @@ export function openStore(path: string) {
     } catch {
       throw new Failure(500, 'INTERNAL')
     }
-    checkContent(game)
+    checkGameContent(game)
     return game
   }
   function draft(author: string, id: string): Draft {
@@ -63,13 +68,62 @@ export function openStore(path: string) {
     const { body, ...fields } = row
     return { ...fields, game: parseGame(body) }
   }
-  function replay(author: string, key: string, hash: string) {
+  function replayVersion(author: string, key: string, hash: string) {
     const row = db
       .prepare('SELECT hash,version FROM requests WHERE author=? AND key=?')
       .get(author, key) as { hash: string; version: string } | undefined
     if (!row) return
     if (row.hash !== hash) throw conflict()
-    return draft(author, row.version)
+    return row.version
+  }
+  function replay(author: string, key: string, hash: string) {
+    const version = replayVersion(author, key, hash)
+    return version ? draft(author, version) : undefined
+  }
+  function parseArchitecture(value: unknown): ArchitecturePackage {
+    try {
+      return ArchitecturePackageSchema.parse(typeof value === 'string' ? JSON.parse(value) : value)
+    } catch {
+      throw new Failure(500, 'INTERNAL')
+    }
+  }
+  function viewFor(
+    packageValue: ArchitecturePackage,
+    versionId: string,
+    revision: number,
+  ): ArchitectureView {
+    return ArchitectureViewSchema.parse({
+      schemaVersion: 'architecture-view/v1',
+      versionId,
+      revision,
+      model: packageValue.model,
+      catalog: packageValue.catalog,
+      plan: packageValue.plan,
+      report: packageValue.report,
+      digests: {
+        plan: packageValue.digests.plan,
+        content: packageValue.digests.content,
+        game: packageValue.digests.game,
+      },
+    })
+  }
+  function architectureVersion(author: string, versionId: string): ArchitectureView {
+    const row = db
+      .prepare(
+        'SELECT versions.id AS versionId,versions.revision,architectures.body FROM architectures JOIN versions ON versions.id=architectures.versionId JOIN games ON games.id=versions.gameId WHERE games.author=? AND versions.id=?',
+      )
+      .get(author, versionId) as { versionId: string; revision: number; body: string } | undefined
+    if (!row) throw missing()
+    return viewFor(parseArchitecture(row.body), row.versionId, row.revision)
+  }
+  function architectureReplay(
+    author: string,
+    key: string,
+    hash: string,
+  ): ArchitectureGenerationResult | undefined {
+    const version = replayVersion(author, key, hash)
+    if (!version) return
+    return { draft: draft(author, version), architecture: architectureVersion(author, version) }
   }
   function latestDraft(author: string, gameId: string): Draft {
     const row = db
@@ -104,6 +158,8 @@ export function openStore(path: string) {
     draft,
     latestDraft,
     replay,
+    architectureReplay,
+    architectureVersion,
     library(author: string): Library {
       const rows = db
         .prepare(
@@ -190,6 +246,9 @@ export function openStore(path: string) {
         const existing = replay(author, key, hash)
         if (existing) return existing
         const target = draft(author, versionId)
+        const sidecar = db
+          .prepare('SELECT body FROM architectures WHERE versionId=?')
+          .get(versionId) as { body: string } | undefined
         const latest = current(target.gameId)
         if (latest !== expectedLatestRevision || target.revision === latest) throw conflict()
         const restored: Draft = {
@@ -204,6 +263,11 @@ export function openStore(path: string) {
           restored.source,
           JSON.stringify(restored.game),
         )
+        if (sidecar)
+          db.prepare('INSERT INTO architectures VALUES (?,?)').run(
+            restored.versionId,
+            sidecar.body,
+          )
         db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(
           author,
           key,
@@ -228,6 +292,35 @@ export function openStore(path: string) {
       db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(author, key, hash, d.versionId)
       return d
     }),
+    saveArchitecture: db.transaction(
+      (
+        author: string,
+        key: string,
+        hash: string,
+        d: Draft,
+        value: ArchitecturePackage,
+      ): ArchitectureGenerationResult => {
+        const existing = architectureReplay(author, key, hash)
+        if (existing) return existing
+        if (d.game.schemaVersion !== 3) throw new Failure(500, 'INTERNAL')
+        const packageValue = parseArchitecture(value)
+        if (current(d.gameId) !== d.revision - 1) throw conflict()
+        if (d.revision === 1) db.prepare('INSERT INTO games VALUES (?,?)').run(d.gameId, author)
+        db.prepare('INSERT INTO versions VALUES (?,?,?,?,?)').run(
+          d.versionId,
+          d.gameId,
+          d.revision,
+          d.source,
+          JSON.stringify(d.game),
+        )
+        db.prepare('INSERT INTO architectures VALUES (?,?)').run(
+          d.versionId,
+          JSON.stringify(packageValue),
+        )
+        db.prepare('INSERT INTO requests VALUES (?,?,?,?)').run(author, key, hash, d.versionId)
+        return { draft: d, architecture: viewFor(packageValue, d.versionId, d.revision) }
+      },
+    ),
     publish: db.transaction((author: Author, version: string, now: number): Publication => {
       const { game, revision } = draft(author.id, version)
       const existing = db.prepare('SELECT body FROM publications WHERE version=?').get(version)

@@ -1,4 +1,4 @@
-import {createGenerator} from '@iskra/generator'
+import { createGenerator, createOllamaArchitectureModel } from '@iskra/generator'
 import { localRecognizer } from './voice'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
@@ -9,11 +9,16 @@ const env = resolve(root, '.env')
 if (existsSync(env)) process.loadEnvFile(env)
 const port = Number(process.env.PORT ?? 3000)
 const dev = process.env.npm_lifecycle_event === 'dev'
-const provider=process.env.GEN_PROVIDER??'rules'
-if(provider!=='rules'&&provider!=='ollama')throw Error('GEN_PROVIDER должен быть rules или ollama')
-const generator=createGenerator(provider==='rules'?{provider}:{provider,model:process.env.OLLAMA_MODEL??'',url:process.env.OLLAMA_URL||undefined})
+const provider = process.env.GEN_PROVIDER ?? 'rules'
+if (provider !== 'rules' && provider !== 'ollama')
+  throw Error('GEN_PROVIDER должен быть rules или ollama')
+const ollama = { model: process.env.OLLAMA_MODEL ?? '', url: process.env.OLLAMA_URL || undefined }
+const generator = createGenerator(provider === 'rules' ? { provider } : { provider, ...ollama })
+const architectureModel =
+  provider === 'ollama' ? createOllamaArchitectureModel(ollama) : undefined
 const app = buildApp({
   generator,
+  architectureModel,
   recognize: process.env.STT_URL ? localRecognizer(process.env.STT_URL) : undefined,
   voiceTimeout: Number(process.env.STT_TIMEOUT_MS ?? 10000),
   dbPath: resolve(root, process.env.DB_PATH ?? 'data/iskra.sqlite'),

@@ -11,13 +11,15 @@ import {
   GenerationRequestSchema,
   RestoreRequestSchema,
   supportsWorld,
+  sameIdea,
   CatalogSchema,
   InterpretationSchema,
   publicationShare,
 } from '@iskra/contracts'
-import { createGenerator, heroes } from '@iskra/generator'
+import { createGenerator, heroes, type ArchitectureModel } from '@iskra/generator'
 import { Failure, createLimiter, checkContent } from './policy'
 import { generateChecked } from './generation'
+import { generateArchitectureChecked, parseArchitectureInput } from './architecture'
 import { openStore, digest } from './store'
 import { renderPublicDocument } from './public-document'
 
@@ -27,6 +29,7 @@ type Options = {
   staticDir?: string
   now?: () => number
   generator?: Generator
+  architectureModel?: ArchitectureModel
   timeout?: number
   recognize?: Recognize
   voiceTimeout?: number
@@ -164,6 +167,47 @@ export function buildApp(options: Options) {
           busy.delete(author)
         }
       })
+      api.post('/architecture/generations', async (req) => {
+        const author = auth(req).id
+        const input = parseArchitectureInput(req.body)
+        if (catalog.themes.find((theme) => theme.id === input.idea.themeId)?.title !== input.idea.world)
+          throw new Failure(400, 'INVALID')
+        const hash = digest(JSON.stringify({ action: 'architecture-generate', ...input }))
+        const prior = db.architectureReplay(author, input.requestId, hash)
+        if (prior) return prior
+        limit(`architecture:${author}`, 6)
+        if (busy.has(author)) throw new Failure(409, 'CONFLICT')
+        const base = input.baseVersionId ? db.draft(author, input.baseVersionId) : undefined
+        if (base && !sameIdea(base.game.idea, input.idea)) throw new Failure(400, 'INVALID')
+        const gameId = base?.gameId ?? randomUUID()
+        busy.add(author)
+        try {
+          const generated = await generateArchitectureChecked(
+            options.architectureModel,
+            input,
+            gameId,
+            options.timeout ?? 12000,
+          )
+          return db.saveArchitecture(
+            author,
+            input.requestId,
+            hash,
+            {
+              gameId,
+              versionId: randomUUID(),
+              revision: (base?.revision ?? 0) + 1,
+              source: 'ollama',
+              game: generated.game,
+            },
+            generated.package,
+          )
+        } finally {
+          busy.delete(author)
+        }
+      })
+      api.get('/architecture/versions/:versionId', async (req) =>
+        db.architectureVersion(auth(req).id, versionParams.parse(req.params).versionId),
+      )
       api.get('/drafts/:id', async (req) => db.draft(auth(req).id, params.parse(req.params).id))
       api.get('/games/:id/latest-draft', async (req) =>
         db.latestDraft(auth(req).id, params.parse(req.params).id),

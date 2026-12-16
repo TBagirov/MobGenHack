@@ -398,8 +398,8 @@ it('миграция старой базы не стирает игры и от�
   opened.pop()
   const future = new Database(path)
   try {
-    expect(future.pragma('user_version', { simple: true })).toBe(1)
-    future.pragma('user_version=2')
+    expect(future.pragma('user_version', { simple: true })).toBe(2)
+    future.pragma('user_version=3')
     expect(() => start(path)).toThrow('Неизвестная версия')
   } finally {
     future.close()
