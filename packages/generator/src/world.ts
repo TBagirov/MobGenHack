@@ -1,53 +1,27 @@
-import { compass, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
+import {
+  compass,
+  coralGarden,
+  forestCatch,
+  forestLight,
+  forestTracks,
+  GameV3Schema,
+  reachable,
+  supportsWorld,
+  worldMission,
+  type GameV3,
+  type Idea,
+  type Point,
+  type WorldMap,
+  type WorldQuest,
+} from '@iskra/contracts'
 import { canWin } from './pilot'
 import { lightPlan } from './light'
+import { createForestLayout, patternSequence, seededRandom, type ForestLayout } from './architecture/layout'
 export { canWin } from './pilot'
+import { tracksMission } from './tracks'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
 
-function seededRandom(seed: string) {
-  let hash = 2166136261
-  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
-  return function random(n: number) {
-    hash = (Math.imul(hash, 1664525) + 1013904223) >>> 0
-    return Math.floor((hash / 4294967296) * n)
-  }
-}
-
-function patternSequence(random: (n: number) => number) {
-  const first = random(4)
-  return [first, (first + 1 + random(3)) % 4, random(4), random(4)]
-}
-
-function forest(seed: string) {
-  const random = seededRandom(seed)
-  const width = 48
-  const height = 48
-  const cx = 20 + random(8)
-  const cy = 19 + random(10)
-  const mirror = random(2) ? 1 : -1
-  const point = (dx: number, dy: number) => ({ x: cx + mirror * dx, y: cy + dy })
-  const tiles: string[] = []
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const dx = (x - cx) * mirror
-      const dy = y - cy
-      const river = 3 + Math.round(Math.sin(dy / 3))
-      const road = (Math.abs(dx) <= 11 && (dy === 0 || Math.abs(dy) === 7))
-        || (Math.abs(dy) <= 7 && [-7, 0, 7].includes(dx))
-      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1
-      // Препятствия на разреженной сетке не перекрывают подходы к тропам и мостам.
-      const obstacle = x % 2 === 0 && y % 2 === 0 && Math.abs(dx - river) > 2
-      if (edge) tiles.push('t')
-      else if (dx === river || dx === river + 1) tiles.push(road ? 'b' : 'w')
-      else if (road) tiles.push('p')
-      else if (obstacle && random(5)) tiles.push(random(5) ? 't' : 'r')
-      else tiles.push(random(9) ? 'g' : 'f')
-    }
-  }
-  return { map: { width, height, tiles: tiles.join('') }, point, random }
-}
-
-function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest>): GameV3 {
+function forestGame(idea: Idea, { map, point, random }: ForestLayout): GameV3 {
   const start = point(0, 0)
   const world = {
     schemaVersion: 3 as const, idea, art: 'forest' as const, map, start, hero: start,
@@ -56,6 +30,39 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
   const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
   if (worldMission(idea.themeId, idea.mission)?.label === forestLight.label)
     return { ...world, ...lightPlan(point) }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestTracks.label)
+    return { ...world, ...tracksMission(idea, point, random) }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestCatch.label) {
+    const flowers = [point(-7, 0), point(-7, -7), point(7, -7)].map<GameV3['objects'][number]>((pos, i) => ({
+      ...pos, id: `flower-${i}`, kind: 'sparkle', label: 'Светящийся цветок',
+    }))
+    const spark = { ...point(7, 0), id: 'spark', kind: 'sparkle' as const, label: 'Лесная искра' }
+    return {
+      ...world,
+      title: 'Поймай искру',
+      winText: 'Искра поймана! Лес снова наполнен тёплым светом.',
+      npcs: [{ ...owl, lines: [
+        `${idea.heroName}, искра вырвалась из фонаря и спряталась в роще.`,
+        'Три светящихся цветка покажут след. Затем догони искру!',
+      ] }],
+      objects: [...flowers, spark],
+      quests: [
+        {
+          type: 'talk', npcId: owl.id, star: 1, text: 'Узнай, где спряталась искра',
+          hint: 'Подойди к сове у тропинки и нажми «Действие».',
+        },
+        {
+          type: 'collect', objectIds: flowers.map((flower) => flower.id), star: 1,
+          text: 'Собери три светящихся цветка',
+          hint: 'Ищи след искры на тропинках. Перейди ручей по мосту.',
+        },
+        {
+          type: 'catch', objectId: spark.id, attempts: 12, star: 1,
+          text: 'Догони лесную искру', hint: 'Подойди к искре и нажми «Поймать».',
+        },
+      ],
+    }
+  }
   const talk: WorldQuest = {
     type: 'talk', npcId: owl.id, star: 1, text: 'Поговори с совой',
     hint: 'Подойди к сове у тропинки и нажми «Действие».',
@@ -171,19 +178,57 @@ function oceanLayout(seed: string) {
     shallows: point(across + 3, down), facing: direction === 1 ? 'left' as const : 'right' as const,
     raftSites: { planks: point(-2, 1), rope: point(across, -2), sail: point(across, down - 2),
       launch: point(across, down + 4) },
+    gardenSites: {
+      sprouts: [point(-1, 1), point(across, -2), point(across, down - 2)],
+      beds: [point(2, 0), point(across + 1, -1), point(across + 1, down + 1)],
+    },
   }
+}
+
+const pointKey = (point: Point) => `${point.x},${point.y}`
+const distance = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+
+function gardenSitesFromMap(map: WorldMap, start: Point, seed: string, blocked: Point[]) {
+  const walks = reachable(map, start)
+  const blockedKeys = new Set(blocked.map(pointKey))
+  const neighbors = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+  const candidates = [...walks]
+    .map((cell) => {
+      const [x, y] = cell.split(',').map(Number)
+      return { x, y }
+    })
+    .filter((point) => {
+      const index = point.y * map.width + point.x
+      return !blockedKeys.has(pointKey(point)) && ['g', 'p'].includes(map.tiles[index] ?? '') &&
+        neighbors.some(([dx, dy]) => walks.has(`${point.x + dx},${point.y + dy}`))
+    })
+  const random = seededRandom(`garden-${seed}`)
+  for (let index = candidates.length - 1; index > 0; index--) {
+    const swap = random(index + 1)
+    const temporary = candidates[index]
+    candidates[index] = candidates[swap]
+    candidates[swap] = temporary
+  }
+  const spaced: Point[] = []
+  for (const candidate of candidates) {
+    if (spaced.every((point) => distance(point, candidate) > 2)) spaced.push(candidate)
+  }
+  const selected = [...spaced, ...candidates.filter((point) => !spaced.includes(point))].slice(0, 6)
+  if (selected.length < 6) throw Error('GEN_INVALID')
+  return { sprouts: selected.slice(0, 3), beds: selected.slice(3) }
 }
 
 function oceanGame(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
   const layout = oceanLayout(seed)
-  const { start, crossroads, reef, shallows, facing, raftSites } = layout
+  const { start, crossroads, reef, shallows, facing, raftSites, gardenSites } = layout
   const map = baseMap ?? layout.map
   const world = {
     schemaVersion: 3 as const, idea, art: 'ocean' as const, start, hero: start, map,
     intro: `${idea.heroName} на островах. Задача: ${idea.mission}`,
   }
   const whale = { ...shallows, id: 'whale', name: ocean.name, facing }
-  if (worldMission(idea.themeId, idea.mission)?.label === compass.label) {
+  const mission = worldMission(idea.themeId, idea.mission)
+  if (mission?.label === compass.label) {
     const plan = ocean.compass
     const item = { ...reef, id: 'compass', kind: 'item' as const, label: plan.item }
     return {
@@ -193,6 +238,47 @@ function oceanGame(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
         { type: 'collect', objectIds: [item.id], star: 1, ...plan.collect },
         { type: 'deliver', objectId: item.id, npcId: whale.id, star: 1, ...plan.deliver },
         { type: 'talk', npcId: whale.id, star: 1, ...plan.talk },
+      ],
+    }
+  }
+  if (mission?.label === coralGarden.label) {
+    const plan = ocean.garden
+    const crossing = map.crossing
+    const blocked = crossing
+      ? [start, shallows, crossing.pier, crossing.launch, crossing.mooring, crossing.landing]
+      : [start, shallows]
+    const sites = baseMap === undefined
+      ? gardenSites
+      : gardenSitesFromMap(map, start, seed, blocked)
+    const sprouts = sites.sprouts.map<GameV3['objects'][number]>((pos, index) => ({
+      ...pos,
+      id: `coral-sprout-${index}`,
+      kind: 'resource',
+      label: plan.sprout,
+    }))
+    const beds = sites.beds.map<GameV3['objects'][number]>((pos, index) => ({
+      ...pos,
+      id: `coral-bed-${index}`,
+      kind: 'target',
+      label: plan.bed,
+    }))
+    const objectIds = sprouts.map((object) => object.id)
+    return {
+      ...world,
+      title: plan.title,
+      winText: plan.winText,
+      objects: [...sprouts, ...beds],
+      npcs: [{ ...whale, lines: plan.lines }],
+      quests: [
+        { type: 'talk', npcId: whale.id, star: 1, ...plan.talk },
+        { type: 'collect', objectIds, star: 1, ...plan.collect },
+        {
+          type: 'garden',
+          objectIds,
+          placeIds: beds.map((object) => object.id),
+          star: 1,
+          ...plan.garden,
+        },
       ],
     }
   }
@@ -249,7 +335,7 @@ function oceanGame(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
 export function buildWorld(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
   if (!supportsWorld(idea)) throw Error('GEN_INVALID')
   const game = GameV3Schema.parse(idea.themeId === 'ocean'
-    ? oceanGame(idea, seed, baseMap) : forestGame(idea, forest(seed)))
+    ? oceanGame(idea, seed, baseMap) : forestGame(idea, createForestLayout(seed)))
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
 }

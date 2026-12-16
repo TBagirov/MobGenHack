@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { Idea } from '../../../spec/v1'
 export const text = (min: number, max: number) =>
   z
     .string()
@@ -16,3 +17,8 @@ export const IdeaSchema = z.strictObject({
   goal,
   mission: text(3, 80),
 })
+
+export function sameIdea(a: Idea, b: Idea): boolean {
+  return a.themeId === b.themeId && a.world === b.world && a.hero === b.hero &&
+    a.heroName === b.heroName && a.goal === b.goal && a.mission === b.mission
+}

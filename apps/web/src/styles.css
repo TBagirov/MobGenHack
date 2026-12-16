@@ -10,12 +10,135 @@
   --muted: #49645a;
   --line: #b3c9b9;
   --leaf: #e3f0db;
+  --mood-pattern-ink: #173e38;
+  --mood-quiet-bg: #eef4e7;
+  --mood-quiet-surface: #fbfdf6;
+  --mood-quiet-accent: #356a50;
+  --mood-quiet-ink: #183e35;
+  --mood-quiet-muted: #456255;
+  --mood-quiet-border: #a9c5ac;
+  --mood-quiet-highlight: #dcecd5;
+  --mood-quiet-on-accent: #fffef9;
+  --mood-quiet-hover-bg: #2f5f46;
+  --mood-brave-bg: #fff1cf;
+  --mood-brave-surface: #fffaf0;
+  --mood-brave-accent: #9a3f12;
+  --mood-brave-ink: #4b2a12;
+  --mood-brave-muted: #724d2d;
+  --mood-brave-border: #d8ac64;
+  --mood-brave-highlight: #ffdd8f;
+  --mood-brave-on-accent: #fffdf6;
+  --mood-brave-hover-bg: #81330d;
+  --mood-mysterious-bg: #e8eaf6;
+  --mood-mysterious-surface: #f8f8ff;
+  --mood-mysterious-accent: #49448a;
+  --mood-mysterious-ink: #25254c;
+  --mood-mysterious-muted: #565680;
+  --mood-mysterious-border: #aaa9d3;
+  --mood-mysterious-highlight: #d5d6f0;
+  --mood-mysterious-on-accent: #fbf9ff;
+  --mood-mysterious-hover-bg: #3c3875;
+  --mood-quiet-dark-bg: #1c2d27;
+  --mood-quiet-dark-surface: #22352e;
+  --mood-quiet-dark-accent: #91d3b2;
+  --mood-quiet-dark-ink: #e6f4eb;
+  --mood-quiet-dark-muted: #b8d4c4;
+  --mood-quiet-dark-border: #4c715f;
+  --mood-quiet-dark-highlight: #314d40;
+  --mood-quiet-dark-on-accent: #16231d;
+  --mood-quiet-dark-hover-bg: #7fc5a1;
+  --mood-brave-dark-bg: #38271a;
+  --mood-brave-dark-surface: #493324;
+  --mood-brave-dark-accent: #ffc06e;
+  --mood-brave-dark-ink: #fff2df;
+  --mood-brave-dark-muted: #f0cb9e;
+  --mood-brave-dark-border: #805d3c;
+  --mood-brave-dark-highlight: #5d4028;
+  --mood-brave-dark-on-accent: #2f1d10;
+  --mood-brave-dark-hover-bg: #f2b254;
+  --mood-mysterious-dark-bg: #1f2144;
+  --mood-mysterious-dark-surface: #2b2d59;
+  --mood-mysterious-dark-accent: #b8b4ff;
+  --mood-mysterious-dark-ink: #f0efff;
+  --mood-mysterious-dark-muted: #c8c7e8;
+  --mood-mysterious-dark-border: #6669a5;
+  --mood-mysterious-dark-highlight: #393c72;
+  --mood-mysterious-dark-on-accent: #191a38;
+  --mood-mysterious-dark-hover-bg: #a7a3f5;
   font:
     550 100% / 1.45 "Nunito Variable",
     system-ui,
     sans-serif;
   color: var(--ink);
   background: var(--bg);
+}
+[data-mood="quiet"] {
+  --primary: var(--mood-quiet-accent);
+  --bg: var(--mood-quiet-bg);
+  --paper: var(--mood-quiet-surface);
+  --muted: var(--mood-quiet-muted);
+  --line: var(--mood-quiet-border);
+  --leaf: var(--mood-quiet-highlight);
+  --ink: var(--mood-quiet-ink);
+  --mood-on-accent: var(--mood-quiet-on-accent);
+  --mood-hover-bg: var(--mood-quiet-hover-bg);
+}
+[data-mood="brave"] {
+  --primary: var(--mood-brave-accent);
+  --bg: var(--mood-brave-bg);
+  --paper: var(--mood-brave-surface);
+  --muted: var(--mood-brave-muted);
+  --line: var(--mood-brave-border);
+  --leaf: var(--mood-brave-highlight);
+  --ink: var(--mood-brave-ink);
+  --mood-on-accent: var(--mood-brave-on-accent);
+  --mood-hover-bg: var(--mood-brave-hover-bg);
+}
+[data-mood="mysterious"] {
+  --primary: var(--mood-mysterious-accent);
+  --bg: var(--mood-mysterious-bg);
+  --paper: var(--mood-mysterious-surface);
+  --muted: var(--mood-mysterious-muted);
+  --line: var(--mood-mysterious-border);
+  --leaf: var(--mood-mysterious-highlight);
+  --ink: var(--mood-mysterious-ink);
+  --mood-on-accent: var(--mood-mysterious-on-accent);
+  --mood-hover-bg: var(--mood-mysterious-hover-bg);
+}
+@media (prefers-color-scheme: dark) {
+  [data-mood="quiet"] {
+    --primary: var(--mood-quiet-dark-accent);
+    --bg: var(--mood-quiet-dark-bg);
+    --paper: var(--mood-quiet-dark-surface);
+    --muted: var(--mood-quiet-dark-muted);
+    --line: var(--mood-quiet-dark-border);
+    --leaf: var(--mood-quiet-dark-highlight);
+    --ink: var(--mood-quiet-dark-ink);
+    --mood-on-accent: var(--mood-quiet-dark-on-accent);
+    --mood-hover-bg: var(--mood-quiet-dark-hover-bg);
+  }
+  [data-mood="brave"] {
+    --primary: var(--mood-brave-dark-accent);
+    --bg: var(--mood-brave-dark-bg);
+    --paper: var(--mood-brave-dark-surface);
+    --muted: var(--mood-brave-dark-muted);
+    --line: var(--mood-brave-dark-border);
+    --leaf: var(--mood-brave-dark-highlight);
+    --ink: var(--mood-brave-dark-ink);
+    --mood-on-accent: var(--mood-brave-dark-on-accent);
+    --mood-hover-bg: var(--mood-brave-dark-hover-bg);
+  }
+  [data-mood="mysterious"] {
+    --primary: var(--mood-mysterious-dark-accent);
+    --bg: var(--mood-mysterious-dark-bg);
+    --paper: var(--mood-mysterious-dark-surface);
+    --muted: var(--mood-mysterious-dark-muted);
+    --line: var(--mood-mysterious-dark-border);
+    --leaf: var(--mood-mysterious-dark-highlight);
+    --ink: var(--mood-mysterious-dark-ink);
+    --mood-on-accent: var(--mood-mysterious-dark-on-accent);
+    --mood-hover-bg: var(--mood-mysterious-dark-hover-bg);
+  }
 }
 body {
   margin: 0;
@@ -56,6 +179,13 @@ nav a,
   display: flex;
   align-items: center;
   gap: 10px;
+}
+nav {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+nav a {
+  min-width: 0;
 }
 header,
 .status,
@@ -117,11 +247,22 @@ button[aria-pressed="true"] {
 }
 .primary {
   background: var(--primary);
-  color: white;
+  color: var(--mood-on-accent, white);
   min-height: 58px;
   font-size: 1.15rem;
   border-color: transparent;
   box-shadow: 0 4px #0b382e;
+}
+.mood-narrator {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--primary);
+  border-radius: 12px;
+  background: var(--leaf);
+  color: var(--ink);
+  font-size: 1.04rem;
+  font-weight: 760;
+  line-height: 1.35;
 }
 :focus-visible {
   outline: 3px solid #9a4105;
@@ -450,6 +591,12 @@ article h2 {
   header .plain {
     padding: 6px;
   }
+  header {
+    gap: 6px;
+  }
+  nav {
+    gap: 4px;
+  }
 }
 @media (max-width: 355px) {
   .nickname {
@@ -616,4 +763,36 @@ article h2 {
   background: #15604f22;
   pointer-events: none;
   z-index: 20;
+}
+
+/* Mood overrides follow base surfaces so later declarations never lose specificity. */
+.book.player[data-mood] {
+  background: linear-gradient(135deg, var(--bg), var(--paper));
+  color: var(--ink);
+}
+.book.player[data-mood] .art { background: var(--leaf); }
+.book.player[data-mood] .page { background: var(--paper); }
+.book.player[data-mood] .feedback { background: var(--leaf); color: var(--ink); }
+.book.player[data-mood] button:not(.primary) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+[data-mood] .primary:not(:disabled):focus-visible {
+  background: var(--primary);
+  color: var(--mood-on-accent);
+}
+@media (hover: hover) {
+  [data-mood] .primary:not(:disabled):hover {
+    background: var(--mood-hover-bg);
+    color: var(--mood-on-accent);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mood-narrator,
+  .book.player[data-mood],
+  .forest-game[data-mood] .forest-hud,
+  .forest-game[data-mood] .forest-map {
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  }
 }

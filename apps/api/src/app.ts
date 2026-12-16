@@ -3,18 +3,24 @@ import Fastify, { type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import assets from '@fastify/static'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { z } from 'zod'
 import {
   type Generator,
   GenerationRequestSchema,
+  RestoreRequestSchema,
   supportsWorld,
   CatalogSchema,
   InterpretationSchema,
+  publicationShare,
 } from '@iskra/contracts'
-import { createGenerator, heroes } from '@iskra/generator'
+import { type ArchitectureModel, createGenerator, createRulesArchitectureModel, heroes } from '@iskra/generator'
+import { buildArchitecture } from './architecture'
 import { Failure, createLimiter, checkContent } from './policy'
 import { generateChecked } from './generation'
 import { openStore, digest } from './store'
+import { renderPublicDocument } from './public-document'
 
 type Options = {
   dbPath: string
@@ -22,6 +28,7 @@ type Options = {
   staticDir?: string
   now?: () => number
   generator?: Generator
+  architectureModel?: ArchitectureModel
   timeout?: number
   recognize?: Recognize
   voiceTimeout?: number
@@ -29,6 +36,8 @@ type Options = {
 }
 const id = z.uuidv4()
 const params = z.object({ id })
+const gameParams = z.object({ gameId: id })
+const versionParams = z.object({ versionId: id })
 export function buildApp(options: Options) {
   const app = Fastify({ bodyLimit: 16384, genReqId: () => randomUUID(), requestIdHeader: false })
   const now = options.now ?? Date.now
@@ -51,6 +60,10 @@ export function buildApp(options: Options) {
   const scale = options.limitScale ?? 1
   const limit = (key: string, max: number) => limiter(key, Math.ceil(max * scale))
   const busy = new Set<string>()
+  const architecture = {
+    db, busy, limit, model: options.architectureModel ?? createRulesArchitectureModel(),
+    timeoutMs: options.timeout ?? 12000,
+  }
   const session = (req: FastifyRequest) => db.session(digest(req.cookies.sid ?? ''), now())
   function auth(req: FastifyRequest) {
     const actor = session(req)
@@ -118,6 +131,10 @@ export function buildApp(options: Options) {
         checkContent(result.idea)
         return result
       })
+      api.post('/architecture/generations', async (req) =>
+        buildArchitecture(architecture, auth(req).id, req.body))
+      api.get('/architecture/versions/:id', async (req) =>
+        db.architecture(auth(req).id, params.parse(req.params).id))
       api.post('/generations', async (req) => {
         const { id: author } = auth(req)
         const input = GenerationRequestSchema.parse(req.body)
@@ -144,8 +161,7 @@ export function buildApp(options: Options) {
             input,
             gameId,
             options.timeout ?? 12000,
-            base?.game.schemaVersion === 3 && base.game.idea.themeId === idea.themeId
-              ? base.game : undefined,
+            base?.game,
           )
           return db.save(author, requestId, hash, {
             gameId,
@@ -158,6 +174,29 @@ export function buildApp(options: Options) {
         }
       })
       api.get('/drafts/:id', async (req) => db.draft(auth(req).id, params.parse(req.params).id))
+      api.get('/games/:id/latest-draft', async (req) =>
+        db.latestDraft(auth(req).id, params.parse(req.params).id),
+      )
+      api.get('/library', async (req) => db.library(auth(req).id))
+      api.get('/library/:gameId', async (req) =>
+        db.libraryGame(auth(req).id, gameParams.parse(req.params).gameId),
+      )
+      api.post('/library/versions/:versionId/restore', async (req) => {
+        const actor = auth(req)
+        const versionId = versionParams.parse(req.params).versionId
+        const input = RestoreRequestSchema.parse(req.body)
+        const hash = digest(JSON.stringify({ action: 'library-restore', versionId, ...input }))
+        const prior = db.replay(actor.id, input.requestId, hash)
+        if (prior) return prior
+        limit(`restore:${actor.id}`, 10)
+        return db.restore(
+          actor.id,
+          input.requestId,
+          hash,
+          versionId,
+          input.expectedLatestRevision,
+        )
+      })
       api.post('/publications', async (req) => {
         const actor = auth(req)
         limit(`pub:${actor.id}`, 10)
@@ -174,7 +213,25 @@ export function buildApp(options: Options) {
     },
     { prefix: '/api/v1' },
   )
-  if (options.staticDir) app.register(assets, { root: options.staticDir })
+  if (options.staticDir) {
+    const staticDir = options.staticDir
+    const template = () => readFileSync(join(staticDir, 'index.html'), 'utf8')
+    app.get('/p/:id', async (req, reply) => {
+      const parsed = params.safeParse(req.params)
+      if (!parsed.success) return reply.type('text/html; charset=utf-8').send(template())
+      try {
+        const publication = db.publication(parsed.data.id)
+        return reply
+          .type('text/html; charset=utf-8')
+          .send(renderPublicDocument(template(), publicationShare(publication, options.origin)))
+      } catch (error) {
+        if (error instanceof Failure && error.status === 404)
+          return reply.type('text/html; charset=utf-8').send(template())
+        throw error
+      }
+    })
+    app.register(assets, { root: staticDir })
+  }
   app.setNotFoundHandler((req, reply) => {
     if (
       options.staticDir &&

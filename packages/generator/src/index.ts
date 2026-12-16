@@ -1,21 +1,43 @@
-import { ollama, type Provider } from './ollama'
 import { readdirSync, readFileSync } from 'node:fs'
 import {
+  type BuildScene,
   GameSchema,
-  ThemePackSchema,
   type Generator,
   type Idea,
   type Scene,
   type SearchScene,
-  type BuildScene,
   type ThemePack,
+  ThemePackSchema,
 } from '@iskra/contracts'
 import { freePlan } from './free'
+import { ollama, type Provider } from './ollama'
 import { parseIdea } from './parse'
 import { buildWorld } from './world'
-export { buildWorld, canWin } from './world'
+
+export {
+  type ArchitectureContentRequest,
+  type ArchitectureGenerationCode,
+  ArchitectureGenerationError,
+  type ArchitectureModel,
+  type ArchitecturePlanRequest,
+} from './architecture/model'
+export { createOllamaArchitectureModel } from './architecture/ollama-model'
+export { createRulesArchitectureModel } from './architecture/rules'
+export { architectureDigest } from './architecture/catalog'
+export {
+  type GenerateArchitectureOptions,
+  type GeneratedArchitecture,
+  generateArchitecture,
+} from './architecture/pipeline'
+export {
+  type ArchitectureTestModel,
+  createArchitectureTestModel,
+} from './architecture/testing'
 export { addCache } from './cache'
+export { applyMood, inheritMood } from './mood'
 export { heroes } from './parse'
+export { buildRoute } from './route'
+export { buildWorld, canWin } from './world'
 export function loadThemes(dir: URL) {
   const packs = readdirSync(dir)
     .filter((p) => p.endsWith('.json'))
@@ -27,10 +49,14 @@ export function loadThemes(dir: URL) {
 }
 const packs = loadThemes(new URL('../themes/', import.meta.url))
 type SceneTemplate = ThemePack['plans'][number]['scenes'][number]
-function isSearchTemplate(scene: SceneTemplate): scene is Extract<SceneTemplate, { items: unknown[] }> {
+function isSearchTemplate(
+  scene: SceneTemplate,
+): scene is Extract<SceneTemplate, { items: unknown[] }> {
   return 'items' in scene
 }
-function isBuildTemplate(scene: SceneTemplate): scene is Extract<SceneTemplate, { pieces: unknown[] }> {
+function isBuildTemplate(
+  scene: SceneTemplate,
+): scene is Extract<SceneTemplate, { pieces: unknown[] }> {
   return 'pieces' in scene
 }
 function buildScenes(idea: Idea, seed: string) {

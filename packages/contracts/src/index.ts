@@ -1,8 +1,16 @@
 import { z } from 'zod'
 import { IdeaSchema, art, text, hero, goal, theme } from './idea'
 import { GameV3Schema } from './world'
+import { ArchitectureViewSchema } from './architecture'
+import { RouteEditSchema } from './route'
+import { MoodEditSchema, MoodIdSchema } from './mood'
 export * from './world'
-export { IdeaSchema } from './idea'
+export * from './route'
+export * from './mood'
+export * from './architecture'
+export { contentAllowed, contentIssue, type ContentIssue } from './content'
+export { publicationShare, type PublicationShare, type PublicationShareSource } from './share'
+export { IdeaSchema, sameIdea } from './idea'
 export type * from '../../../spec/v1'
 export type * from '../../../spec/v3'
 
@@ -89,13 +97,19 @@ export const GameV1Schema = StorySchema.extend({
   schemaVersion: z.literal(1),
   idea: IdeaSchema,
   art,
+  mood: MoodIdSchema.optional(),
 })
-export const GameV2Schema = storyV2.extend({ schemaVersion: z.literal(2), idea: IdeaSchema, art })
+export const GameV2Schema = storyV2.extend({
+  schemaVersion: z.literal(2),
+  idea: IdeaSchema,
+  art,
+  mood: MoodIdSchema.optional(),
+})
 export const BookSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema])
 export const GameSchema = z.discriminatedUnion('schemaVersion', [GameV1Schema, GameV2Schema, GameV3Schema])
 export const GenerationRequestSchema = z.strictObject({
   idea: IdeaSchema,
-  edit: z.literal('addCache').optional(),
+  edit: z.union([z.literal('addCache'), RouteEditSchema, MoodEditSchema]).optional(),
   baseVersionId: id.optional(),
   requestId: id,
   mode: z.enum(['auto', 'rules']),
@@ -108,6 +122,11 @@ export const DraftSchema = z.strictObject({
   source: z.enum(['rules', 'ollama']),
   game: GameSchema,
 })
+export const ArchitectureGenerationResultSchema = z.strictObject({
+  draft: DraftSchema,
+  architecture: ArchitectureViewSchema,
+}).refine(({ draft, architecture }) => draft.game.schemaVersion === 3 &&
+  draft.versionId === architecture.versionId && draft.revision === architecture.revision)
 export const CardSchema = z.strictObject({
   publicationId: id,
   title: text(3, 48),
@@ -121,6 +140,32 @@ export const PublicationSchema = CardSchema.extend({ game: GameSchema })
 export const FeedSchema = z.strictObject({
   items: z.array(CardSchema),
   nextCursor: z.string().nullable(),
+})
+export const LibraryGameSummarySchema = z.strictObject({
+  gameId: id,
+  title: text(3, 48),
+  art,
+  hero,
+  latestRevision: z.int().positive(),
+  revisionCount: z.int().positive(),
+})
+export const LibrarySchema = z.strictObject({ items: z.array(LibraryGameSummarySchema) })
+export const LibraryRevisionSchema = z.strictObject({
+  versionId: id,
+  revision: z.int().positive(),
+  title: text(3, 48),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  source: z.enum(['rules', 'ollama']),
+  publication: z
+    .strictObject({ publicationId: id, publishedAt: z.iso.datetime() })
+    .nullable(),
+})
+export const LibraryGameSchema = LibraryGameSummarySchema.extend({
+  revisions: z.array(LibraryRevisionSchema),
+})
+export const RestoreRequestSchema = z.strictObject({
+  requestId: id,
+  expectedLatestRevision: z.int().positive(),
 })
 export const AuthorSchema = z.strictObject({ id, nickname: text(2, 32) })
 export const InterpretationSchema = z.strictObject({ idea: IdeaSchema, needsReview: z.boolean() })

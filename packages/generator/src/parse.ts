@@ -1,4 +1,13 @@
-import { worldMission, type Hero, type Idea, type Interpretation, type ThemePack } from '@iskra/contracts'
+import {
+  coralGarden,
+  forestCatch,
+  forestTracks,
+  worldMission,
+  type Hero,
+  type Idea,
+  type Interpretation,
+  type ThemePack,
+} from '@iskra/contracts'
 
 export const heroes: { id: Hero; label: string }[] = [
   { id: 'fox', label: 'Лисёнок' },
@@ -8,7 +17,7 @@ export const heroes: { id: Hero; label: string }[] = [
 ]
 const forms = [/^(лис[аы]?|лисенок)$/u, /^робот$/u, /^(кот|кошка|котенок)$/u, /^(сова|совенок)$/u]
 const verbs =
-  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|собирает|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит)\s+(.+)/iu
+  /(?:^|\s)(ищет|найти|найдёт|найдет|отыскать|помогает|помочь|спасает|спасти|строит|построить|собрать|собирает|соберёт|соберет|вернуть|вернёт|вернет|починить|чинит|поймать|поймай|догнать|оживляет|оживить|оживи|распутывает|распутать|распутывать|разгадывает|разгадать|разгадывать|выясняет|выяснить|выяснять)\s+(.+)/iu
 const fold = (s: string) => s.toLowerCase().replaceAll('ё', 'е')
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const cut = (s: string, max: number) => Array.from(s).slice(0, max).join('')
@@ -52,7 +61,7 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
   const verb = fold(match?.[1] ?? '')
   const goal: Idea['goal'] = /стро|соб|чин/.test(verb)
     ? 'build'
-    : /пом|спас|верн/.test(verb)
+    : /пом|спас|верн|ожив/.test(verb)
       ? 'rescue'
       : 'find'
   const head = actor || unknownActor ? before.replace(/\s+[\p{L}-]+$/u, '') : before
@@ -68,7 +77,9 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
       p.aliases.some((alias) => parts.some((word) => word.startsWith(fold(alias)))),
     )
   }
-  const oceanMission = (goal === 'rescue' && /^кит(енку|енка|у|а)( |$)/u.test(fold(object))) ||
+  const coralObject = /^коралл(?:ы|ов|ам|ами|ах)?$/u.test(fold(object))
+  const oceanMission = (goal === 'rescue' &&
+      (/^кит(енку|енка|у|а)( |$)/u.test(fold(object)) || coralObject)) ||
     (goal === 'find' && /^(жемчужин[ау]|(потерянный )?компас)$/u.test(fold(object))) ||
     (goal === 'build' && fold(object) === 'плот')
   const pack = location
@@ -85,12 +96,24 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
           ? 'Починить'
           : 'Построить'
       : goal === 'find'
-        ? 'Найти'
+        ? /пойм/.test(verb)
+          ? 'Поймать'
+          : /догн/.test(verb)
+            ? 'Догнать'
+            : /распут/.test(verb)
+              ? 'Распутать'
+              : /разгад/.test(verb)
+                ? 'Разгадать'
+                : /выясн/.test(verb)
+                  ? 'Выяснить'
+                  : 'Найти'
         : /спас/.test(verb)
           ? 'Спасти'
-          : /верн/.test(verb)
-            ? 'Вернуть'
-            : 'Помочь'
+          : /ожив/.test(verb)
+            ? 'Оживить'
+            : /верн/.test(verb)
+              ? 'Вернуть'
+              : 'Помочь'
   const mission = target ? `${prefix} ${target}` : text
   const exact = pack?.plans.find((p) => fold(p.label) === fold(mission))
   // Подсказываем известную цель, если диктовка оставила существительное в именительном падеже.
@@ -106,5 +129,10 @@ export function parseIdea(raw: string, packs: ThemePack[]): Interpretation {
     goal: canonical?.id ?? goal,
     mission: canonical?.label ?? cut(mission.length >= 3 ? mission : raw, 80),
   }
-  return { idea, needsReview: !actor || !match || !pack || mission.length > 80 || !exact }
+  const canonicalSpecial = canonical?.label === forestCatch.label ||
+    canonical?.label === forestTracks.label || canonical?.label === coralGarden.label
+  return {
+    idea,
+    needsReview: !actor || !match || !pack || mission.length > 80 || (!exact && !canonicalSpecial),
+  }
 }

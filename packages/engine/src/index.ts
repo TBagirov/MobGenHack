@@ -1,6 +1,20 @@
 import type { BookGame, Game, GameAction, GameStep, GameV3 } from '@iskra/contracts'
 import { initialWorld, stepWorld, type WorldAction, type WorldState } from './world'
-export { targets, route, type WorldState, type WorldAction } from './world'
+export {
+  CATCH_BOARD_SIZE, targets, route,
+  initialWorld, stepWorld,
+  type CatchState, type PatternState, type WorldState, type WorldAction,
+} from './world'
+export {
+  soloJourney,
+  coopJourney,
+  applyJourney,
+  confirmJourney,
+  restartJourney,
+  type JourneyMode,
+  type JourneyRole,
+  type JourneySession,
+} from './journey'
 
 function firstKind(game: BookGame): 'search' | 'build' | 'choice' {
   const scene = game.scenes[0]
@@ -70,6 +84,7 @@ export function step(game: Game, state: GameStep | WorldState, action: GameActio
     return state
   }
   if (state.phase === 'choice' && action.type === 'pick') {
+    if (action.choice !== 0 && action.choice !== 1) return state
     const { index, stars } = state
     const scene = game.scenes[index]
     if (!('choices' in scene)) return state

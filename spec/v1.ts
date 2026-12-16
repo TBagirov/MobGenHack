@@ -1,3 +1,5 @@
+import type { ArchitectureGenerationRequest, ArchitectureView } from './architecture'
+
 /** Искра. Согласованный формат v1. Независим от React, Node, Zod и БД.
  * Типы экспортируются из @iskra/contracts. JSON проверять и во время исполнения. */
 export type Id = string // UUID v4
@@ -26,9 +28,14 @@ export type Idea = {
 }
 export type ParseRequest = { text: string }
 export type Interpretation = { idea: Idea, needsReview: boolean }
+export type RouteModuleId = 'pattern' | 'gift' | 'workshop'
+export type RouteEdit = { type: 'route', moduleId: RouteModuleId }
+export const moodIds = ['quiet', 'brave', 'mysterious'] as const
+export type MoodId = (typeof moodIds)[number]
+export type MoodEdit = { type: 'mood', moodId: MoodId }
 export type GenerationRequest = {
   idea: Idea
-  edit?: 'addCache'
+  edit?: 'addCache' | RouteEdit | MoodEdit
   baseVersionId?: Id
   mode: 'auto' | 'rules'
   requestId: Id
@@ -73,8 +80,8 @@ export type StoryV2 = {
   scenes: [SearchScene | BuildScene, Scene, Scene]
   endings: { win: string, retry: string }
 }
-export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art }
-export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art }
+export type GameV1 = Story & { schemaVersion: 1, idea: Idea, art: Art, mood?: MoodId }
+export type GameV2 = StoryV2 & { schemaVersion: 2, idea: Idea, art: Art, mood?: MoodId }
 export type BookGame = GameV1 | GameV2
 export type Game = BookGame | import('./v3').GameV3
 export type Draft = {
@@ -84,6 +91,7 @@ export type Draft = {
   source: 'rules' | 'ollama'
   game: Game
 }
+export type ArchitectureGenerationResult = { draft: Draft, architecture: ArchitectureView }
 export type Author = { id: Id, nickname: string }
 export type Card = {
   publicationId: Id
@@ -96,6 +104,25 @@ export type Card = {
 }
 export type Publication = Card & { game: Game }
 export type Feed = { items: Card[], nextCursor: string | null }
+export type LibraryGameSummary = {
+  gameId: Id
+  title: string
+  art: Art
+  hero: Hero
+  latestRevision: number
+  revisionCount: number
+}
+export type LibraryRevision = {
+  versionId: Id
+  revision: number
+  title: string
+  schemaVersion: Game['schemaVersion']
+  source: Draft['source']
+  publication: { publicationId: Id, publishedAt: string } | null
+}
+export type LibraryGame = LibraryGameSummary & { revisions: LibraryRevision[] }
+export type Library = { items: LibraryGameSummary[] }
+export type RestoreRequest = { requestId: Id, expectedLatestRevision: number }
 export type ErrorCode =
   | 'INVALID' | 'CONTENT' | 'NO_SESSION' | 'NOT_FOUND' | 'CONFLICT'
   | 'TOO_LARGE' | 'BAD_AUDIO' | 'NO_SPEECH' | 'LIMIT'
@@ -110,9 +137,15 @@ export interface Api {
   transcribe(audio: Blob, signal: AbortSignal): Promise<{text: string}>
   generate(input: GenerationRequest, signal: AbortSignal): Promise<Draft>
   draft(versionId: Id): Promise<Draft>
+  latestDraft(gameId: Id): Promise<Draft>
   publish(versionId: Id): Promise<Publication>
   feed(cursor?: string): Promise<Feed>
   publication(publicationId: Id): Promise<Publication>
+  library(): Promise<Library>
+  libraryGame(gameId: Id): Promise<LibraryGame>
+  restore(versionId: Id, input: RestoreRequest): Promise<Draft>
+  architectureGenerate?(input: ArchitectureGenerationRequest, signal: AbortSignal): Promise<ArchitectureGenerationResult>
+  architectureView?(versionId: Id): Promise<ArchitectureView>
 }
 export type GameStep =
   | { phase: 'choice', index: 0 | 1 | 2, stars: number }
@@ -135,6 +168,7 @@ export type StudioProps = {
   base?: Draft
   initial?: Idea
   onReady: (draft: Draft) => void
+  onOpenDraft?: (versionId: Id) => void
 }
 export type PlayerProps = {
   game: Game

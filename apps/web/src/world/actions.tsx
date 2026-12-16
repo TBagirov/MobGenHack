@@ -1,4 +1,4 @@
-import type { GameV3, WorldQuest } from '@iskra/contracts'
+import { isWorkshopBuild, type GameV3, type WorldQuest } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
 
 const hand = (
@@ -86,27 +86,75 @@ const actions = {
       <circle cx="36" cy="35" r="8" fill="#fb8265" />
     </>,
   },
+  catch: {
+    label: 'Поймать',
+    picture: <>
+      <path fill="#ffe063" d="m24 4 5 12 13 1-10 8 3 13-11-7-11 7 3-13-10-8 13-1Z" />
+      <path fill="#fff3dc" d="M6 31q8-8 17-1l9 7q3 3-1 5l-9-2 8 5q3 3-1 5l-14-7-9 2Z" />
+      <path fill="#4ab7ae" d="m2 34 7-6 10 11-7 7Z" />
+    </>,
+  },
+  garden: {
+    label: 'Посадить коралл',
+    picture: <>
+      <path fill="#fa7958" d="M24 43V23m0 13-9-8m9 5 10-9m-10-1-7-8m7 5 8-7" />
+      <path d="M24 42V22m0 15-9-8m9 5 10-9m-10-1-7-8m7 5 8-7" />
+      <circle cx="15" cy="27" r="4" fill="#ffd04f" />
+      <circle cx="34" cy="24" r="4" fill="#ffd04f" />
+      <circle cx="17" cy="14" r="3.5" fill="#ffe4a3" />
+      <circle cx="32" cy="17" r="3.5" fill="#ffe4a3" />
+      <path fill="#76d5ae" d="M13 44q11-7 22 0Z" />
+    </>,
+  },
+  inspect: {
+    label: 'Осмотреть',
+    picture: <>
+      <circle cx="20" cy="19" r="11" />
+      <path d="m28 27 13 13" />
+      <path fill="#e9c486" d="M13 24q3-7 10-3M17 18v-4m6 4v-4M16 27q4 3 8 0" />
+    </>,
+  },
+  compare: {
+    label: 'Сравнить следы',
+    picture: <>
+      <path fill="#fffef9" d="M7 7h34v34H7Z" />
+      <path d="M14 16h20M14 24h20M14 32h13" />
+      <circle cx="35" cy="32" r="5" fill="#ffe063" />
+      <path d="m39 36 5 5" />
+    </>,
+  },
 }
 
-export function questAction(game: GameV3, quest: WorldQuest, { raft, choice }: WorldState) {
+export function questAction(game: GameV3, quest: WorldQuest, state: WorldState) {
   switch (quest.type) {
     case 'cache':
       return actions.open
     case 'fork':
-      return choice === 'beacon' ? actions.light : choice === 'owl' ? actions.deliver : actions.talk
+      return state.choice === 'beacon'
+        ? actions.light : state.choice === 'owl' ? actions.deliver : actions.talk
     case 'trail':
-      return choice === 'beacon' ? actions.cross : actions.nest
+      return state.choice === 'beacon' ? actions.cross : actions.nest
     case 'voyage':
-      return raft === 'sailing' ? actions.land : raft === 'landed' ? actions.open : actions.board
+      return state.raft === 'sailing'
+        ? actions.land : state.raft === 'landed' ? actions.open : actions.board
     case 'build':
-      return game.art === 'forest' && game.idea.goal === 'find' ? actions.light : actions.build
+      return isWorkshopBuild(quest)
+        ? actions.build
+        : game.art === 'forest' && game.idea.goal === 'find'
+          ? actions.light
+          : actions.build
     case 'collect':
     case 'deliver':
     case 'pattern':
     case 'talk':
-      return actions[quest.type]
-    case 'escort':
     case 'catch':
+    case 'garden':
+      return actions[quest.type]
+    case 'investigate':
+      return actions.inspect
+    case 'identify':
+      return actions.compare
+    case 'escort':
     case 'maze':
       return undefined
   }

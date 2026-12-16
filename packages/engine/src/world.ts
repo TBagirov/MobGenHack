@@ -5,9 +5,19 @@ export type PatternState = {
   readonly mistake: boolean
 }
 
+export const CATCH_BOARD_SIZE = 5
+
+export type CatchState = {
+  readonly hero: Point
+  readonly spark: Point
+  readonly left: number
+  readonly pace: number
+  readonly escaped: boolean
+}
+
 export type WorldState = {
   readonly hero: Point & { facing: Direction }
-  readonly phase: 'play' | 'dialogue' | 'challenge' | 'end'
+  readonly phase: 'play' | 'dialogue' | 'challenge' | 'field' | 'end'
   readonly questIndex: number
   readonly progress: number
   readonly stars: number
@@ -18,6 +28,9 @@ export type WorldState = {
   readonly follower?: Point & { readonly id: string }
   readonly ending?: string
   readonly challenge?: PatternState
+  readonly catch?: CatchState
+  readonly fieldMistake?: string
+  readonly confirmedClueId?: string
   readonly result?: 'win'
 }
 
@@ -27,6 +40,7 @@ export type WorldAction =
   | { type: 'returnToPier' }
   | { type: 'choose'; i: number }
   | { type: 'challenge'; input: number }
+  | { type: 'pursuit'; dir: Direction }
   | { type: 'close' }
   | { type: 'reset' }
 
@@ -86,7 +100,16 @@ export function targets(game: GameV3, state: WorldState) {
   }
   if (q.type === 'talk' || q.type === 'deliver')
     return game.npcs.filter((npc) => npc.id === q.npcId)
-  const ids = q.type === 'collect' ? q.objectIds : q.type === 'build' ? q.placeIds : []
+  if (q.type === 'catch')
+    return game.objects.filter((o) => o.id === q.objectId && state.flags[o.id] !== true)
+  if (q.type === 'investigate')
+    return game.objects.filter((o) =>
+      q.clues.some(({ objectId }) => objectId === o.id) && state.flags[o.id] !== true)
+  if (q.type === 'identify') return []
+  const ids =
+    q.type === 'collect' ? q.objectIds
+      : q.type === 'build' || q.type === 'garden' ? q.placeIds
+        : []
   return game.objects.filter((o) => ids.includes(o.id) && state.flags[o.id] !== true)
 }
 
@@ -98,7 +121,7 @@ function inRange(from: Point, target: Point & { kind?: string }) {
 
 // И подсказка, и проверка генератора ищут путь до места действия, не до клетки NPC.
 export function route(game: GameV3, state: WorldState): Direction[] | undefined {
-  if (state.phase === 'play' && game.quests[state.questIndex].type === 'pattern') return []
+  if (state.phase === 'play' && ['pattern', 'identify'].includes(game.quests[state.questIndex].type)) return []
   const goals = targets(game, state)
   if (!goals.length) return
   const queue: Point[] = [state.hero]
@@ -128,6 +151,35 @@ function finish(game: GameV3, state: WorldState): WorldState {
   return { ...state, stars, phase: 'play', progress: 0, questIndex: state.questIndex + 1 }
 }
 
+function moveSpark(spark: Point, hero: Point): Point {
+  let best = spark
+  let bestDistance = -1
+  for (const dir of directions) {
+    const [dx, dy] = delta[dir]
+    const x = spark.x + dx
+    const y = spark.y + dy
+    if (x < 0 || y < 0 || x >= CATCH_BOARD_SIZE || y >= CATCH_BOARD_SIZE || (x === hero.x && y === hero.y))
+      continue
+    const candidate = { x, y }
+    const candidateDistance = distance(candidate, hero)
+    if (candidateDistance > bestDistance) {
+      best = candidate
+      bestDistance = candidateDistance
+    }
+  }
+  return best
+}
+
+function startCatch(attempts: number): CatchState {
+  return {
+    hero: { x: 0, y: CATCH_BOARD_SIZE - 1 },
+    spark: { x: CATCH_BOARD_SIZE - 1, y: 0 },
+    left: attempts,
+    pace: 0,
+    escaped: false,
+  }
+}
+
 export function stepWorld(game: GameV3, state: WorldState, action: WorldAction | GameAction): WorldState {
   if (action.type === 'reset') return initialWorld(game)
   if (state.phase === 'end') return state
@@ -145,16 +197,50 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     return progress === npc.lines.length ? finish(game, state) : { ...state, progress }
   }
   if (state.phase === 'challenge') {
-    if (action.type === 'close') return { ...state, phase: 'play', challenge: undefined }
+    if (action.type === 'close')
+      return { ...state, phase: 'play', challenge: undefined, catch: undefined }
+    if (q.type === 'catch') {
+      if (action.type !== 'pursuit' || !state.catch) return state
+      const challenge = state.catch
+      const [dx, dy] = delta[action.dir]
+      const x = challenge.hero.x + dx
+      const y = challenge.hero.y + dy
+      if (x < 0 || y < 0 || x >= CATCH_BOARD_SIZE || y >= CATCH_BOARD_SIZE) return state
+      const hero = { x, y }
+      if (hero.x === challenge.spark.x && hero.y === challenge.spark.y)
+        return finish(game, { ...state, catch: undefined })
+      const left = challenge.left - 1
+      if (left === 0)
+        return { ...state, catch: { ...startCatch(q.attempts), escaped: true } }
+      const pace = (challenge.pace + 1) % 2
+      const spark = pace === 0 ? moveSpark(challenge.spark, hero) : challenge.spark
+      return { ...state, catch: { hero, spark, left, pace, escaped: false } }
+    }
     if (action.type !== 'challenge' || q.type !== 'pattern' || !state.challenge) return state
     const { input } = action
     if (!Number.isInteger(input) || input < 0 || input > 3) return state
-    if (input !== q.sequence[state.challenge.position])
+    if (input !== q.sequence[state.challenge.position]) {
+      if (state.challenge.mistake && state.challenge.position === 0) return state
       return { ...state, challenge: { position: 0, mistake: true } }
+    }
     const position = state.challenge.position + 1
     return position === q.sequence.length
       ? finish(game, { ...state, challenge: undefined })
       : { ...state, challenge: { position, mistake: false } }
+  }
+  if (state.phase === 'field') {
+    if (action.type === 'close') return { ...state, phase: 'play' }
+    if (action.type !== 'choose' || q.type !== 'identify' || !Number.isInteger(action.i)) return state
+    const variant = q.variants[action.i]
+    if (!variant) return state
+    if (variant.id !== q.correctId) return { ...state, fieldMistake: variant.id }
+    const investigation = game.quests[state.questIndex - 1]
+    const clue = investigation?.type === 'investigate'
+      ? investigation.clues.find(({ objectId }) => objectId === variant.basedOn) : undefined
+    const clueObject = clue ? game.objects.find(({ id }) => id === clue.objectId) : undefined
+    if (!clue || !clueObject) return state
+    const ending = `${q.explanation} Подтверждает улика «${clueObject.label}»: ${clue.observation}`
+    return finish(game, { ...state, ending, confirmedClueId: variant.basedOn })
   }
   if (action.type === 'move') {
     const hero = nextCell(game, state, state.hero, action.dir)
@@ -168,8 +254,11 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
   if (action.type !== 'interact') return state
   if (q.type === 'pattern')
     return { ...state, phase: 'challenge', challenge: { position: 0, mistake: false } }
+  if (q.type === 'identify') return { ...state, phase: 'field' }
   const target = targets(game, state).find((t) => inRange(state.hero, t))
   if (!target) return state
+  if (q.type === 'catch')
+    return { ...state, phase: 'challenge', catch: startCatch(q.attempts) }
   if (q.type === 'cache')
     return finish(game, { ...state, flags: { ...state.flags, [q.targetId]: true } })
   if (q.type === 'fork') {
@@ -197,6 +286,12 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     }
   }
   if (q.type === 'talk') return { ...state, phase: 'dialogue' }
+  if (q.type === 'investigate') {
+    if (!q.clues.some(({ objectId }) => objectId === target.id)) return state
+    const flags = { ...state.flags, [target.id]: true }
+    const next = { ...state, flags, progress }
+    return progress === q.clues.length ? finish(game, next) : next
+  }
   if (q.type === 'deliver') {
     const index = state.inventory.indexOf(q.objectId)
     if (index < 0) return state
@@ -219,6 +314,14 @@ export function stepWorld(game: GameV3, state: WorldState, action: WorldAction |
     }
     if (progress < q.placeIds.length) return { ...state, flags, progress }
     return finish(game, { ...state, flags, progress, inventory })
+  }
+  if (q.type === 'garden') {
+    const objectId = q.objectIds.find((id) => state.inventory.includes(id))
+    if (!objectId) return state
+    const inventory = [...state.inventory]
+    inventory.splice(inventory.indexOf(objectId), 1)
+    const next = { ...state, flags, progress, inventory }
+    return progress === q.placeIds.length ? finish(game, next) : next
   }
   return state
 }

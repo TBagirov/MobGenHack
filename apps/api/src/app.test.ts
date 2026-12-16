@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
 import { it, expect, afterEach, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { canWin, createGenerator } from '@iskra/generator'
@@ -13,8 +13,13 @@ import { checkContent } from './policy'
 const origin = 'http://localhost:3000'
 const opened: ReturnType<typeof buildApp>[] = []
 const temp: string[] = []
-function start(dbPath = ':memory:', generator = createGenerator(), now = Date.now) {
-  const app = buildApp({ dbPath, origin, generator, now, timeout: 80 })
+function start(
+  dbPath = ':memory:',
+  generator = createGenerator(),
+  now = Date.now,
+  staticDir?: string,
+) {
+  const app = buildApp({ dbPath, origin, generator, now, staticDir, timeout: 80 })
   opened.push(app)
   async function request(path: string, sid = '', payload?: object) {
     return app.inject({
@@ -563,5 +568,313 @@ it('v2-сборка: генерация, чтение, публикация и �
     )
   } finally {
     db.close()
+  }
+})
+
+it('отдаёт публичную страницу с метаданными снимка, не раскрывая черновик', async () => {
+  const staticDir = mkdtempSync(join(tmpdir(), 'iskra-public-'))
+  temp.push(staticDir)
+  writeFileSync(
+    join(staticDir, 'index.html'),
+    '<!doctype html><html lang="ru"><head><title>Искра — создай своё приключение</title></head><body><div id="root"></div></body></html>',
+  )
+  const { app, login, request } = start(':memory:', createGenerator(), Date.now, staticDir)
+  const sid = await login()
+  const created = await request('generations', sid, input())
+  expect(created.statusCode, created.body).toBe(200)
+  const draft = created.json()
+  const published = await request('publications', sid, { versionId: draft.versionId })
+  expect(published.statusCode, published.body).toBe(200)
+  const publication = published.json()
+
+  const page = await app.inject({
+    method: 'GET',
+    url: `/p/${publication.publicationId}`,
+    headers: { host: 'attacker.example' },
+  })
+  expect(page.statusCode, page.body).toBe(200)
+  expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
+  expect(page.body.match(/<title>/g)).toHaveLength(1)
+  expect(page.body).toContain(`<title>${publication.title} — Искра</title>`)
+  expect(page.body).toContain(
+    `<link rel="canonical" href="${origin}/p/${publication.publicationId}">`,
+  )
+  expect(page.body).toContain(`<meta property="og:title" content="${publication.title}">`)
+  expect(page.body).toContain(`<meta property="og:url" content="${origin}/p/${publication.publicationId}">`)
+  expect(page.body).toContain(`<meta property="og:image" content="${origin}/share-card.png">`)
+  expect(page.body).toContain(`от ${publication.nickname} в «Искре»`)
+  expect(page.body).not.toContain('attacker.example')
+
+  const draftPage = await app.inject({ method: 'GET', url: `/p/${draft.versionId}` })
+  expect(draftPage.statusCode).toBe(200)
+  expect(draftPage.body).toContain('<title>Искра — создай своё приключение</title>')
+  expect(draftPage.body).not.toContain(`<meta property="og:title"`)
+  expect(draftPage.body).not.toContain(draft.game.title)
+
+  const missing = await app.inject({ method: 'GET', url: `/p/${randomUUID()}` })
+  expect(missing.statusCode).toBe(200)
+  expect(missing.body).toContain('<title>Искра — создай своё приключение</title>')
+  const invalid = await app.inject({ method: 'GET', url: '/p/not-a-uuid' })
+  expect(invalid.statusCode).toBe(200)
+  expect(invalid.body).toContain('<title>Искра — создай своё приключение</title>')
+
+  const privateApi = await app.inject({
+    method: 'GET',
+    url: `/api/v1/publications/${publication.publicationId}`,
+  })
+  expect(privateApi.statusCode).toBe(401)
+})
+
+it('сочетает правку маршрута с библиотекой, публикацией v1 и восстановлением', async () => {
+  const { request, login } = start()
+  const sid = await login()
+  const forestIdea = {
+    themeId: 'forest' as const,
+    world: 'Лес',
+    hero: 'fox' as const,
+    heroName: 'Лисёнок',
+    goal: 'find' as const,
+    mission: 'Найти искры',
+  }
+  const firstResponse = await request('generations', sid, {
+    idea: forestIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+    format: 'world',
+  })
+  expect(firstResponse.statusCode, firstResponse.body).toBe(200)
+  const first = firstResponse.json()
+
+  const secondResponse = await request('generations', sid, {
+    idea: forestIdea,
+    requestId: randomUUID(),
+    mode: 'rules',
+    format: 'world',
+    baseVersionId: first.versionId,
+    edit: { type: 'route', moduleId: 'pattern' },
+  })
+  expect(secondResponse.statusCode, secondResponse.body).toBe(200)
+  const second = secondResponse.json()
+  expect(second).toMatchObject({ gameId: first.gameId, revision: 2 })
+  expect(second.versionId).not.toBe(first.versionId)
+
+  const publishedResponse = await request('publications', sid, { versionId: first.versionId })
+  expect(publishedResponse.statusCode, publishedResponse.body).toBe(200)
+  const publication = publishedResponse.json()
+
+  const list = await request('library', sid)
+  expect(list.statusCode, list.body).toBe(200)
+  expect(list.json().items).toContainEqual(
+    expect.objectContaining({
+      gameId: first.gameId,
+      title: second.game.title,
+      latestRevision: 2,
+      revisionCount: 2,
+    }),
+  )
+  const before = await request(`library/${first.gameId}`, sid)
+  expect(before.statusCode, before.body).toBe(200)
+  expect(before.json().revisions.map((item: { revision: number }) => item.revision)).toEqual([2, 1])
+  expect(before.json().revisions[1].publication).toMatchObject({
+    publicationId: publication.publicationId,
+    publishedAt: publication.publishedAt,
+  })
+
+  const restoreRequest = randomUUID()
+  const restoredResponse = await request(
+    `library/versions/${first.versionId}/restore`,
+    sid,
+    { requestId: restoreRequest, expectedLatestRevision: 2 },
+  )
+  expect(restoredResponse.statusCode, restoredResponse.body).toBe(200)
+  const restored = restoredResponse.json()
+  expect(restored).toMatchObject({ gameId: first.gameId, revision: 3, source: first.source })
+  expect(restored.game).toEqual(first.game)
+
+  const replay = await request(`library/versions/${first.versionId}/restore`, sid, {
+    requestId: restoreRequest,
+    expectedLatestRevision: 2,
+  })
+  expect(replay.statusCode, replay.body).toBe(200)
+  expect(replay.json()).toEqual(restored)
+
+  expect((await request(`drafts/${first.versionId}`, sid)).json()).toEqual(first)
+  expect((await request(`drafts/${second.versionId}`, sid)).json()).toEqual(second)
+  expect((await request(`publications/${publication.publicationId}`, sid)).json()).toEqual(
+    publication,
+  )
+  const after = await request(`library/${first.gameId}`, sid)
+  expect(after.json().revisions.map((item: { revision: number }) => item.revision)).toEqual([
+    3, 2, 1,
+  ])
+  expect(after.json().revisions[0].publication).toBeNull()
+  expect(after.json().revisions[2].publication).toMatchObject({
+    publicationId: publication.publicationId,
+  })
+})
+
+it('библиотека изолирует авторов, сохраняет публикации и безопасно восстанавливает ревизию', async () => {
+  const { request, login } = start()
+  const a = await login()
+  const b = await login()
+
+  const firstInput = input()
+  const first = (await request('generations', a, firstInput)).json()
+  const secondInput = {
+    ...input(),
+    baseVersionId: first.versionId,
+    idea: { ...idea, hero: 'fox', heroName: 'Лисёнок' },
+  }
+  const second = (await request('generations', a, secondInput)).json()
+  expect(second.revision).toBe(2)
+
+  const publicationResponse = await request('publications', a, { versionId: first.versionId })
+  expect(publicationResponse.statusCode, publicationResponse.body).toBe(200)
+  const publication = publicationResponse.json()
+
+  const before = await request('library', a)
+  expect(before.statusCode, before.body).toBe(200)
+  expect(before.json().items).toHaveLength(1)
+  expect(before.json().items[0]).toMatchObject({
+    gameId: first.gameId,
+    title: second.game.title,
+    latestRevision: 2,
+    revisionCount: 2,
+  })
+  expect((await request('library', b)).json()).toEqual({ items: [] })
+  expect((await request(`library/${first.gameId}`, b)).statusCode).toBe(404)
+
+  const firstRequest = randomUUID()
+  const secondRequest = randomUUID()
+  const restores = await Promise.all([
+    request(`library/versions/${first.versionId}/restore`, a, {
+      requestId: firstRequest,
+      expectedLatestRevision: 2,
+    }),
+    request(`library/versions/${first.versionId}/restore`, a, {
+      requestId: secondRequest,
+      expectedLatestRevision: 2,
+    }),
+  ])
+  expect(restores.map((response) => response.statusCode).sort()).toEqual([200, 409])
+  const won = restores.find((response) => response.statusCode === 200)
+  const wonInput = won === restores[0] ? firstRequest : secondRequest
+  const restored = won?.json()
+  expect(restored).toMatchObject({ gameId: first.gameId, revision: 3, source: first.source })
+  expect(restored.game).toEqual(first.game)
+
+  const replay = await request(`library/versions/${first.versionId}/restore`, a, {
+    requestId: wonInput,
+    expectedLatestRevision: 2,
+  })
+  expect(replay.statusCode, replay.body).toBe(200)
+  expect(replay.json()).toEqual(restored)
+  expect(
+    (
+      await request(`library/versions/${first.versionId}/restore`, a, {
+        requestId: wonInput,
+        expectedLatestRevision: 3,
+      })
+    ).statusCode,
+  ).toBe(409)
+  expect(
+    (
+      await request(`library/versions/${second.versionId}/restore`, a, {
+        requestId: randomUUID(),
+        expectedLatestRevision: 2,
+      })
+    ).statusCode,
+  ).toBe(409)
+  expect(
+    (
+      await request(`library/versions/${restored.versionId}/restore`, a, {
+        requestId: randomUUID(),
+        expectedLatestRevision: 3,
+      })
+    ).statusCode,
+  ).toBe(409)
+
+  const detail = await request(`library/${first.gameId}`, a)
+  expect(detail.statusCode, detail.body).toBe(200)
+  expect(detail.json()).toMatchObject({
+    gameId: first.gameId,
+    title: first.game.title,
+    latestRevision: 3,
+    revisionCount: 3,
+  })
+  expect(detail.json().revisions.map((item: { revision: number }) => item.revision)).toEqual([
+    3, 2, 1,
+  ])
+  expect(detail.json().revisions[0].publication).toBeNull()
+  expect(detail.json().revisions[1].publication).toBeNull()
+  expect(detail.json().revisions[2].publication).toEqual({
+    publicationId: publication.publicationId,
+    publishedAt: publication.publishedAt,
+  })
+
+  expect((await request(`drafts/${first.versionId}`, a)).json()).toEqual(first)
+  expect((await request(`drafts/${second.versionId}`, a)).json()).toEqual(second)
+  expect((await request(`publications/${publication.publicationId}`, b)).json()).toEqual(
+    publication,
+  )
+  expect(
+    (
+      await request(`library/versions/${first.versionId}/restore`, b, {
+        requestId: randomUUID(),
+        expectedLatestRevision: 3,
+      })
+    ).statusCode,
+  ).toBe(404)
+  expect((await request(`library/${first.gameId}`, a)).json().revisions).toHaveLength(3)
+})
+
+it('восстанавливает вставки v1, v2 и v3 без смены формата', async () => {
+  const { request, login } = start()
+  const cases = [
+    { text: 'Робот ищет звёздную карту в космосе', format: undefined, version: 1 },
+    {
+      text: 'Лисёнок помогает совёнку вернуться в гнездо в лесу',
+      format: undefined,
+      version: 2,
+    },
+    { text: 'Кот ищет жемчужину в океане', format: 'world' as const, version: 3 },
+  ]
+  const generator = createGenerator()
+  for (const sample of cases) {
+    const author = await login()
+    const parsed = generator.parse(sample.text).idea
+    const requestBody = {
+      idea: parsed,
+      requestId: randomUUID(),
+      mode: 'rules' as const,
+      ...(sample.format ? { format: sample.format } : {}),
+    }
+    const firstResponse = await request('generations', author, requestBody)
+    expect(firstResponse.statusCode, firstResponse.body).toBe(200)
+    const first = firstResponse.json()
+    expect(first.game.schemaVersion).toBe(sample.version)
+    const nextResponse = await request('generations', author, {
+      ...requestBody,
+      requestId: randomUUID(),
+      baseVersionId: first.versionId,
+    })
+    expect(nextResponse.statusCode, nextResponse.body).toBe(200)
+    expect(nextResponse.json().game.schemaVersion).toBe(sample.version)
+    const restoredResponse = await request(
+      `library/versions/${first.versionId}/restore`,
+      author,
+      { requestId: randomUUID(), expectedLatestRevision: 2 },
+    )
+    expect(restoredResponse.statusCode, restoredResponse.body).toBe(200)
+    const restored = restoredResponse.json()
+    expect(restored.revision).toBe(3)
+    expect(restored.game).toEqual(first.game)
+    expect(restored.game.schemaVersion).toBe(sample.version)
+    const detail = (await request(`library/${first.gameId}`, author)).json()
+    expect(detail.revisions.map((item: { schemaVersion: number }) => item.schemaVersion)).toEqual([
+      sample.version,
+      sample.version,
+      sample.version,
+    ])
   }
 })

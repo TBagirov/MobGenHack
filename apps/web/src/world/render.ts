@@ -1,4 +1,4 @@
-import type { GameV3, Point } from '@iskra/contracts'
+import type { ClueMark, GameV3, Point } from '@iskra/contracts'
 import type { WorldState } from '@iskra/engine'
 import { paintDeck, paintLanding, paintOceanTile, paintPearl, paintRaftObject, paintShell, paintWhale } from './ocean'
 
@@ -107,6 +107,113 @@ function paintObject(ctx: CanvasRenderingContext2D, kind: string, x: number, y: 
   }
 }
 
+export type ClueVisual = {
+  readonly mark: ClueMark
+  readonly tone: 'active' | 'visited' | 'idle'
+  readonly showCheck: boolean
+  readonly opacity: number
+}
+
+export function clueVisual(mark: ClueMark, active: boolean, observed: boolean): ClueVisual {
+  return {
+    mark,
+    tone: observed ? 'visited' : active ? 'active' : 'idle',
+    showCheck: observed,
+    opacity: observed ? 0.52 : 1,
+  }
+}
+
+function paintClue(
+  ctx: CanvasRenderingContext2D,
+  mark: ClueMark,
+  x: number,
+  y: number,
+  active: boolean,
+  observed: boolean,
+  time: number,
+): void {
+  const visual = clueVisual(mark, active, observed)
+  const px = x * TILE
+  const py = y * TILE
+  ctx.save()
+  ctx.globalAlpha = visual.opacity
+  if (visual.tone === 'active') {
+    box(ctx, 'rgba(255, 221, 110, 0.46)', px, py, TILE, TILE)
+    ctx.strokeStyle = COLORS.gold
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(px + 1, py + 1, TILE - 2, TILE - 2)
+  }
+  box(ctx, observed ? '#d7e7d4' : '#fff4cf', px + 2, py + 2, 12, 12)
+  box(ctx, COLORS.ink, px + 2, py + 2, 12, 1)
+  box(ctx, COLORS.ink, px + 2, py + 13, 12, 1)
+  box(ctx, COLORS.ink, px + 2, py + 2, 1, 12)
+  box(ctx, COLORS.ink, px + 13, py + 2, 1, 12)
+  if (mark === 'footprint') {
+    box(ctx, '#694832', px + 5, py + 8, 5, 3)
+    box(ctx, '#694832', px + 4, py + 5, 2, 2)
+    box(ctx, '#694832', px + 7, py + 4, 2, 2)
+    box(ctx, '#694832', px + 10, py + 6, 2, 2)
+  } else if (mark === 'tuft') {
+    box(ctx, '#b96a39', px + 4, py + 7, 7, 4)
+    box(ctx, '#e8a764', px + 5, py + 5, 6, 3)
+    box(ctx, '#f5cf8b', px + 7, py + 4, 3, 2)
+  } else {
+    box(ctx, '#b96a39', px + 4, py + 6, 7, 2)
+    box(ctx, '#b96a39', px + 10, py + 7, 2, 4)
+    box(ctx, '#e8a764', px + 10, py + 10 + (Math.floor(time / 400) % 2), 2, 2)
+  }
+  if (visual.showCheck) {
+    ctx.strokeStyle = '#235a43'
+    ctx.lineWidth = 2.4
+    ctx.beginPath()
+    ctx.moveTo(px + 10, py + 10)
+    ctx.lineTo(px + 14, py + 14)
+    ctx.lineTo(px + 21, py + 5)
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function paintCoralSprout(ctx: CanvasRenderingContext2D, x: number, y: number, active: boolean, time: number): void {
+  const px = Math.round(x * TILE)
+  const py = Math.round(y * TILE)
+  if (active) {
+    box(ctx, 'rgba(255, 221, 110, 0.28)', px + 1, py + 1, 14, 14)
+  }
+  const twinkle = Math.floor(time / 520) % 2
+  box(ctx, '#7a5035', px + 5, py + 11, 6, 2)
+  box(ctx, '#2f7f5e', px + 7, py + 5, 2, 7)
+  box(ctx, '#75c66f', px + 4, py + 7, 4, 2)
+  box(ctx, '#75c66f', px + 9, py + 6, 3, 2)
+  box(ctx, '#fa7958', px + 7, py + 3 + twinkle, 3, 3)
+  box(ctx, '#ffe4a3', px + 8, py + 4 + twinkle, 1, 1)
+}
+
+function paintCoralBed(ctx: CanvasRenderingContext2D, x: number, y: number,
+  planted: boolean, active: boolean, time: number): void {
+  const px = Math.round(x * TILE)
+  const py = Math.round(y * TILE)
+  if (active) {
+    box(ctx, 'rgba(255, 221, 110, 0.28)', px + 1, py + 1, 14, 14)
+  }
+  if (!planted) {
+    // У пустой грядки низкий силуэт с тёмной выемкой: отличие сохраняется без цвета и движения.
+    box(ctx, '#70492e', px + 2, py + 8, 12, 2)
+    box(ctx, '#4c2f28', px + 3, py + 10, 10, 4)
+    box(ctx, '#d99258', px + 4, py + 11, 8, 2)
+    return
+  }
+  const bloom = Math.floor(time / 560) % 2
+  box(ctx, '#70492e', px + 2, py + 12, 12, 2)
+  box(ctx, '#3d8c67', px + 7, py + 7, 2, 6)
+  box(ctx, '#fa7958', px + 4, py + 8, 3, 3)
+  box(ctx, '#fa7958', px + 10, py + 6, 3, 5)
+  box(ctx, '#ffb17d', px + 7, py + 3 + bloom, 3, 4)
+  box(ctx, '#ffe06f', px + 8, py + 2 + bloom, 1, 2)
+  box(ctx, '#76d5ae', px + 5, py + 10, 2, 2)
+  box(ctx, '#76d5ae', px + 10, py + 11, 2, 1)
+}
+
 function nearestEdge(ctx: CanvasRenderingContext2D, hero: Point, targets: readonly Point[], left: number, top: number, cols: number, rows: number): void {
   const visible = targets.filter((point) => point.x >= left && point.x < left + cols && point.y >= top && point.y < top + rows)
   if (visible.length || targets.length === 0) return
@@ -180,6 +287,8 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
   if (crossing) paintLanding(context, crossing.landing.x - left, crossing.landing.y - top)
   const trail = game.quests.find(q => q.type === 'trail')
   const cache = game.quests.find(q => q.type === 'cache')
+  const investigation = game.quests.find(q => q.type === 'investigate')
+  const garden = game.quests.find(q => q.type === 'garden')
   for (const object of game.objects) {
     if (crossing && object.id === 'raft' && state.raft) {
       if (state.raft === 'landed') paintRaftObject(context, {
@@ -189,6 +298,20 @@ export function drawWorld(canvas: HTMLCanvasElement, game: GameV3, state: WorldS
     }
     const built = state.flags[object.id] === true
     const active = targets.includes(object.id)
+    if (object.kind === 'clue') {
+      const clue = investigation?.type === 'investigate'
+        ? investigation.clues.find(({ objectId }) => objectId === object.id) : undefined
+      paintClue(context, clue?.mark ?? 'footprint', object.x - left, object.y - top, active, built, time)
+      continue
+    }
+    if (garden?.objectIds.includes(object.id)) {
+      if (!built) paintCoralSprout(context, object.x - left, object.y - top, active, time)
+      continue
+    }
+    if (garden?.placeIds.includes(object.id)) {
+      paintCoralBed(context, object.x - left, object.y - top, built, active, time)
+      continue
+    }
     if (cache && object.id === cache.targetId) {
       if (!built) paintRaftObject(context, {
         id: 'chest', x: object.x - left, y: object.y - top,

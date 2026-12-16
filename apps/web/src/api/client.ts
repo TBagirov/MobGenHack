@@ -1,11 +1,15 @@
 import {
   AuthorSchema,
+  ArchitectureGenerationResultSchema,
+  ArchitectureViewSchema,
   TranscriptSchema,
   CatalogSchema,
   InterpretationSchema,
   DraftSchema,
   PublicationSchema,
   FeedSchema,
+  LibrarySchema,
+  LibraryGameSchema,
   ApiErrorSchema,
   type Api,
   type ErrorCode,
@@ -72,11 +76,25 @@ export function createApi(onExpired: () => void = () => {}): Api {
     logout: () => request('session', { parse: () => undefined }, undefined, undefined, 'DELETE'),
     parse: (input) => request('ideas/parse', InterpretationSchema, input),
     generate: (input, signal) => request('generations', DraftSchema, input, signal),
+    architectureGenerate: (input, signal) =>
+      request('architecture/generations', ArchitectureGenerationResultSchema, input, signal),
+    architectureView: (id) =>
+      request(`architecture/versions/${encodeURIComponent(id)}`, ArchitectureViewSchema),
     draft: (id) => request(`drafts/${encodeURIComponent(id)}`, DraftSchema),
+    latestDraft: (gameId) => request(`games/${encodeURIComponent(gameId)}/latest-draft`, DraftSchema),
     publish: (versionId) => request('publications', PublicationSchema, { versionId }),
     feed: (cursor) =>
       request(cursor ? `feed?cursor=${encodeURIComponent(cursor)}` : 'feed', FeedSchema),
     publication: (id) => request(`publications/${encodeURIComponent(id)}`, PublicationSchema),
+    library: () => request('library', LibrarySchema),
+    libraryGame: (gameId) =>
+      request(`library/${encodeURIComponent(gameId)}`, LibraryGameSchema),
+    restore: (versionId, input) =>
+      request(
+        `library/versions/${encodeURIComponent(versionId)}/restore`,
+        DraftSchema,
+        input,
+      ),
     transcribe: (audio, signal) => request('voice', TranscriptSchema, audio, signal),
   }
 }

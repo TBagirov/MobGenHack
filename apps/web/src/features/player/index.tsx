@@ -1,15 +1,31 @@
-import { useState, useReducer, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Star, Lightbulb, ArrowRight, Check } from 'lucide-react'
-import type { BookGame, PlayerProps, GameStep, GameAction } from '@iskra/contracts'
+import type { BookGame, GameAction, GameStep, GameV3, PlayerProps } from '@iskra/contracts'
 import { WorldPlayer } from '../../world'
-import { initial, step } from '@iskra/engine'
 import { message } from '../../api/client'
 import { Illustration, SearchItemArt, SearchSceneBackdrop, AssemblyPieceArt, BridgeBackdrop } from '../../art'
+import { MoodNarrator, moodRootProps } from '../../mood'
 import { Button, Title, ErrorNote } from '../../ui'
+import { CoopBar, CoopHandoff, CoopOutcome } from './coop'
+import { type JourneyController, useJourney } from './journey'
 
 export function Player(props: PlayerProps) {
   const { game } = props
-  return game.schemaVersion === 3 ? <WorldPlayer {...props} game={game} /> : <BookPlayer {...props} game={game} />
+  return game.schemaVersion === 3 ? (
+    <WorldJourney {...props} game={game} />
+  ) : (
+    <BookJourney {...props} game={game} />
+  )
+}
+
+function WorldJourney(props: PlayerProps & { game: GameV3 }) {
+  const journey = useJourney(props.game)
+  return <WorldPlayer {...props} journey={journey} />
+}
+
+function BookJourney(props: PlayerProps & { game: BookGame }) {
+  const journey = useJourney(props.game)
+  return <BookPlayer {...props} journey={journey} />
 }
 
 function BookPlayer({
@@ -20,8 +36,13 @@ function BookPlayer({
   onPublish,
   onRemix,
   nickname,
-}: PlayerProps & { game: BookGame }) {
-  const [state, dispatch] = useReducer((s: GameStep, a: GameAction) => step(game, s, a), initial(game))
+  journey,
+}: PlayerProps & {
+  game: BookGame
+  journey: JourneyController<GameStep, GameAction>
+}) {
+  const { session, act, confirm, startCoop, restart } = journey
+  const state = session.state
   const [publish, setPublish] = useState<'ready' | 'confirm' | 'pending' | 'done'>('ready')
   const [error, setError] = useState('')
   // сборка: выбранная деталь и подсказка живут в рамках сцены (index)
@@ -32,8 +53,11 @@ function BookPlayer({
   })
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null)
   const drag = useRef<{ piece: number; moved: boolean } | null>(null)
+  const page = useRef<HTMLElement>(null)
   const index = state.phase === 'end' ? -1 : state.index
-  const position = `${state.phase}:${index}`
+  const waiting = session.mode === 'coop' && !session.ready && state.phase !== 'end'
+  const wasWaiting = useRef(waiting)
+  const position = `${state.phase}:${index}:${session.mode}:${session.moves}:${session.ready}`
   const lastPosition = useRef(position)
   if (lastPosition.current !== position) {
     // смена сцены/фазы (в т.ч. «Сыграть ещё») не должна сохранять выбор детали и подсказку
@@ -44,6 +68,14 @@ function BookPlayer({
   }
   const picked = sel.index === index ? sel.picked : null
   const notice = sel.index === index ? sel.notice : ''
+  useEffect(() => {
+    if (wasWaiting.current && !waiting && session.ready && state.phase !== 'end') {
+      page.current
+        ?.querySelector<HTMLElement>('button:not([data-coop-control]):not(:disabled)')
+        ?.focus({ preventScroll: true })
+    }
+    wasWaiting.current = waiting
+  }, [waiting, session.ready, state.phase])
   async function send() {
     if (!onPublish) return
     setPublish('pending')
@@ -57,30 +89,34 @@ function BookPlayer({
     }
   }
   function pick(piece: number) {
+    if (!session.ready) return
     setSel((v) => ({ index, picked: v.picked === piece ? null : piece, notice: '' }))
   }
   function place(piece: number, placeIndex: number) {
-    if (state.phase !== 'build') return
+    if (!session.ready || state.phase !== 'build') return
     const scene = game.scenes[state.index]
     if (!('pieces' in scene)) return
     if (state.filled.includes(placeIndex)) {
       setSel({ index, picked: piece, notice: 'Это место уже занято.' })
+      act({ type: 'place', piece, place: placeIndex })
       return
     }
     if (scene.places[placeIndex].accepts !== scene.pieces[piece].id) {
       setSel({ index, picked: piece, notice: 'Эта деталь сюда не подходит.' })
+      act({ type: 'place', piece, place: placeIndex })
       return
     }
     setSel({ index, picked: null, notice: '' })
-    dispatch({ type: 'place', piece, place: placeIndex })
+    act({ type: 'place', piece, place: placeIndex })
   }
   const scene = state.phase === 'end' ? null : game.scenes[state.index]
   return (
-    <div className="book player">
+    <div className="book player" {...moodRootProps(game.mood)}>
       <div className="art">
         <Illustration art={game.art} hero={game.idea.hero} heroName={game.idea.heroName} />
       </div>
-      <section className="page stack">
+      <section ref={page} className="page stack">
+        <CoopBar session={session} onStart={startCoop} finished={state.phase === 'end'} />
         <div className="row status">
           <span>
             {state.phase === 'end' ? 'Итог' : `Шаг ${state.index + 1} из 3`} · v{revision}
@@ -91,6 +127,7 @@ function BookPlayer({
             {state.stars} / 3
           </strong>
         </div>
+        <MoodNarrator mood={game.mood} />
         <Title key={state.phase === 'end' ? 'end' : state.index}>
           {state.phase === 'end'
             ? state.result === 'win'
@@ -101,6 +138,7 @@ function BookPlayer({
         {state.phase === 'end' ? (
           <>
             <p>{game.endings[state.result]}</p>
+            <CoopOutcome session={session} result={state.result} />
             {publish === 'done' ? (
               <>
                 <p role="status">Игра в ленте! Версия {revision}</p>
@@ -130,10 +168,12 @@ function BookPlayer({
                   </Button>
                 )}
                 {onRemix && <Button onClick={onRemix}>Сделать свою версию</Button>}
-                <Button onClick={() => dispatch({ type: 'reset' })}>Сыграть ещё</Button>
+                <Button onClick={restart}>Сыграть ещё</Button>
               </>
             )}
           </>
+        ) : waiting ? (
+          <CoopHandoff session={session} onConfirm={confirm} />
         ) : (
           scene && (
             <>
@@ -233,13 +273,13 @@ function BookPlayer({
                       <p role="status" className="feedback">
                         {scene.complete}
                       </p>
-                      <Button className="primary" onClick={() => dispatch({ type: 'next' })}>
+                      <Button className="primary" onClick={() => act({ type: 'next' })}>
                         {state.index === 2 ? 'Узнать итог' : 'Дальше'}
                         <ArrowRight />
                       </Button>
                     </>
                   ) : (
-                    <Button className="plain" onClick={() => dispatch({ type: 'skip' })}>
+                    <Button className="plain" onClick={() => act({ type: 'skip' })}>
                       Продолжить без звезды
                     </Button>
                   )}
@@ -256,7 +296,7 @@ function BookPlayer({
                   <p role="status" className="feedback">
                     {scene.skip}
                   </p>
-                  <Button className="primary" onClick={() => dispatch({ type: 'next' })}>
+                  <Button className="primary" onClick={() => act({ type: 'next' })}>
                     {state.index === 2 ? 'Узнать итог' : 'Дальше'}
                     <ArrowRight />
                   </Button>
@@ -274,7 +314,7 @@ function BookPlayer({
                           className="search-item"
                           data-found={found || undefined}
                           style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                          onClick={() => dispatch({ type: 'find', item: i })}
+                          onClick={() => act({ type: 'find', item: i })}
                         >
                           <span className="sr">
                             {item.label}
@@ -293,7 +333,7 @@ function BookPlayer({
                       {scene.complete}
                     </p>
                   ) : (
-                    <Button className="plain" onClick={() => dispatch({ type: 'skip' })}>
+                    <Button className="plain" onClick={() => act({ type: 'skip' })}>
                       Продолжить без звезды
                     </Button>
                   )}
@@ -305,7 +345,7 @@ function BookPlayer({
                     {scene.hint}
                   </details>
                   {state.found.length === scene.items.length && (
-                    <Button className="primary" onClick={() => dispatch({ type: 'next' })}>
+                    <Button className="primary" onClick={() => act({ type: 'next' })}>
                       {state.index === 2 ? 'Узнать итог' : 'Дальше'}
                       <ArrowRight />
                     </Button>
@@ -316,7 +356,7 @@ function BookPlayer({
                   <p role="status" className="feedback">
                     {scene.skip}
                   </p>
-                  <Button className="primary" onClick={() => dispatch({ type: 'next' })}>
+                  <Button className="primary" onClick={() => act({ type: 'next' })}>
                     {state.index === 2 ? 'Узнать итог' : 'Дальше'}
                     <ArrowRight />
                   </Button>
@@ -327,7 +367,7 @@ function BookPlayer({
                     <Button
                       className="choice"
                       key={choice.label}
-                      onClick={() => dispatch({ type: 'pick', choice: i === 0 ? 0 : 1 })}
+                      onClick={() => act({ type: 'pick', choice: i === 0 ? 0 : 1 })}
                     >
                       {choice.label}
                       <ArrowRight />
@@ -346,7 +386,7 @@ function BookPlayer({
                   <p role="status" className="feedback">
                     {scene.choices[state.picked].feedback}
                   </p>
-                  <Button className="primary" onClick={() => dispatch({ type: 'next' })}>
+                  <Button className="primary" onClick={() => act({ type: 'next' })}>
                     {state.index === 2 ? 'Узнать итог' : 'Дальше'}
                     <ArrowRight />
                   </Button>

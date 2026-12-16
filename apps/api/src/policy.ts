@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@iskra/contracts'
+import { contentIssue, type ErrorCode, type Game } from '@iskra/contracts'
 
 export class Failure extends Error {
   constructor(
@@ -10,35 +10,27 @@ export class Failure extends Error {
   }
 }
 
-const contact =
-  /(?:https?|ftp):|www\.|@|[\p{L}\d-]+\.(?:com|ru|рф|ру|org|net|me|io|invalid|xyz|app|su|online|info|dev|gg|by|kz|site|top|link|club|pro)(?![\p{L}\d-])|(?:\d[ ()+.-]*){7}|телеграм|ватсап|whatsapp|telegram|<!--|\/\/(?:\[[0-9a-f:]+\]|\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9-]*[a-z][a-z0-9-]+|[a-z][a-z0-9-]*\.[a-z0-9.-]*|[\p{L}][\p{L}\d-]+\/)|<\/?[a-z][^>]*>/iu
-const unsuitable = /порн|наркот|убей|убить|суицид|идиот|дурак|бляд|хуй|секс|ненавижу/iu
-
-function collect(item: unknown): string[] {
-  if (typeof item === 'string') return [item]
-  if (item && typeof item === 'object') return Object.values(item).flatMap(collect)
-  return []
-}
-// Общий признак домена по исходному тексту: слева есть буква, справа зона из букв/знаков
-// (любая зона, punycode и нелатинские письма включены). Три формы точки: обычная без пробела,
-// иероглифическая и обычная с пробелами вокруг. Обычное предложение «кончилась. Началась»
-// не ловится: после точки стоит пробел, а слева перед точкой пробела нет.
-// Для поиска достаточно начать с первой буквы: цифры и дефисы перед ней
-// не влияют на совпадение. Два перекрывающихся повтора на длинной карте
-// заставляли перебрать все разбиения строки, даже когда в ней нет точки.
-const domain =
-  /\p{L}[\p{L}\d-]*(?:\.[\p{L}\p{M}\d-]{2,24}(?![\p{L}\p{M}\d-])|\s*[。｡]\s*[\p{L}\p{M}\d-]{2,24}|\s+\.\s+[\p{L}\p{M}\d-]{2,24})/u
 export function checkContent(value: unknown) {
-  const raw = collect(value).join(' ').normalize('NFKC').toLowerCase().replace(/\p{Cf}/gu, '')
-  const text = raw.replace(/[。｡]/gu, '.').replace(/\s*\.\s*/gu, '.')
-  const compact = text.replace(/\s+/gu, '')
-  if (
-    contact.test(text) ||
-    contact.test(compact) ||
-    domain.test(raw) ||
-    unsuitable.test(compact)
-  )
-    throw new Failure(422, 'CONTENT')
+  if (contentIssue(value)) throw new Failure(422, 'CONTENT')
+}
+
+// Только после GameSchema: геометрия и ссылки движка не являются репликами.
+// Цифры в хешах привязок не должны распознаваться как номера телефонов.
+function worldText(value: unknown, key = ''): string[] {
+  if (typeof value === 'string') {
+    if (/^(id|npcId|objectIds?|placeIds?)$/.test(key) && /^(npc|res|place)-[0-9a-f]{32}$/.test(value))
+      return []
+    return [value]
+  }
+  if (Array.isArray(value)) return value.flatMap((item) => worldText(item, key))
+  if (!value || typeof value !== 'object') return []
+  return Object.entries(value).flatMap(([field, item]) => worldText(item, field))
+}
+
+export function checkGameContent(game: Game) {
+  if (game.schemaVersion !== 3) return checkContent(game)
+  const { map: _geometry, ...world } = game
+  checkContent(worldText(world))
 }
 
 export function createLimiter(now: () => number) {

@@ -13,6 +13,22 @@ it.each([
   expect(parsed.needsReview).toBe(true)
 })
 
+it('канонизирует распознанную фразу о следах без лишнего подтверждения', () => {
+  expect(gen.parse('Кот распутывает следы в лесу')).toEqual({
+    idea: {
+      themeId: 'forest', world: 'Лес', hero: 'cat', heroName: 'Кот',
+      goal: 'find', mission: 'Чей это след?',
+    },
+    needsReview: false,
+  })
+})
+
+it('не подменяет неизвестную цель расследованием', () => {
+  const parsed = gen.parse('Кот ищет летающий замок в лесу')
+  expect(parsed.idea.mission).toBe('Найти летающий замок')
+  expect(parsed.needsReview).toBe(true)
+})
+
 it.each([
   ['Робот чинит заевшую дверцу в мастерской', 'workshop', 'rescue', 'Починить заевшую дверцу'],
   ['Кот ищет жемчужину на рифе', 'ocean', 'find', 'Найти жемчужину'],
@@ -42,4 +58,37 @@ it('не принимает название места за имя героя �
   const parsed = gen.parse('В мастерской облаков найти звёздный ключ')
   expect(parsed.idea).toMatchObject({ world: 'Мастерская облаков', heroName: 'Кот' })
   expect(parsed.needsReview).toBe(true)
+})
+
+it.each([
+  'Кот хочет поймать искру в лесу',
+  'Кот, поймай искру в лесу',
+  'Кот хочет догнать искру в лесу',
+])('канонизирует погоню за искрой: %s', (phrase) => {
+  expect(gen.parse(phrase)).toMatchObject({
+    idea: { themeId: 'forest', goal: 'find', mission: 'Поймай искру' },
+    needsReview: false,
+  })
+})
+
+it.each([
+  'Кот оживляет кораллы в океане',
+  'Кот хочет оживить кораллы в океане',
+  'Кот, оживи кораллы в океане',
+])('канонизирует океанский сад: %s', (phrase) => {
+  expect(gen.parse(phrase)).toMatchObject({
+    idea: { themeId: 'ocean', goal: 'rescue', mission: 'Оживи кораллы' },
+    needsReview: false,
+  })
+})
+
+it('не превращает оживление неизвестного объекта или кораллы в лесу в готовую миссию', () => {
+  expect(gen.parse('Кот оживляет цветы в океане')).toMatchObject({
+    idea: { themeId: 'ocean', mission: 'Оживить цветы' },
+    needsReview: true,
+  })
+  expect(gen.parse('Кот оживляет кораллы в лесу')).toMatchObject({
+    idea: { themeId: 'forest' },
+    needsReview: true,
+  })
 })

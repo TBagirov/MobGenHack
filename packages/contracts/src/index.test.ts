@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { GameSchema } from './index'
+import { GameSchema, LibraryGameSchema, LibrarySchema, RestoreRequestSchema } from './index'
 
 const idea = {
   themeId: 'forest',
@@ -55,4 +55,38 @@ it('отклоняет координаты у края (обрезка кноп
   const items = base.scenes[0].items.map((item, i) => (i === 0 ? { ...item, x: 0, y: 0 } : item))
   edge.scenes[0] = { ...base.scenes[0], items }
   expect(GameSchema.safeParse(edge).success).toBe(false)
+})
+
+it('принимает строгие контракты библиотеки и отклоняет лишние поля', () => {
+  const summary = {
+    gameId: '4f97a028-4d48-4bc5-a799-1af5f13b0770',
+    title: 'Дорога к гнезду',
+    art: 'forest',
+    hero: 'owl',
+    latestRevision: 3,
+    revisionCount: 3,
+  }
+  expect(LibrarySchema.safeParse({ items: [summary] }).success).toBe(true)
+  expect(LibrarySchema.safeParse({ items: [summary], extra: true }).success).toBe(false)
+  expect(
+    LibraryGameSchema.safeParse({
+      ...summary,
+      revisions: [1, 2, 3].map((schemaVersion) => ({
+        versionId: `00000000-0000-4000-8000-00000000000${schemaVersion}`,
+        revision: schemaVersion,
+        title: 'Дорога к гнезду',
+        schemaVersion,
+        source: 'rules',
+        publication: null,
+      })),
+    }).success,
+  ).toBe(true)
+  expect(RestoreRequestSchema.safeParse({
+    requestId: 'b0d0a22a-3a66-41a4-940d-c1ff03c9ce64',
+    expectedLatestRevision: 2,
+  }).success).toBe(true)
+  expect(RestoreRequestSchema.safeParse({
+    requestId: 'b0d0a22a-3a66-41a4-940d-c1ff03c9ce64',
+    expectedLatestRevision: 0,
+  }).success).toBe(false)
 })
