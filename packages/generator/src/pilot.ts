@@ -44,6 +44,8 @@ function play(game: GameV3, choice: 0 | 1) {
     if (q.type === 'talk') budget += game.npcs.find(n => n.id === q.npcId)?.lines.length ?? 0
     if (q.type === 'pattern') budget += q.sequence.length
     if (q.type === 'catch') budget += 1
+    if (q.type === 'investigate') budget += q.clues.length - 1
+    if (q.type === 'identify') budget += 1
   }
   while (budget-- > 0 && state.phase !== 'end') {
     const q = game.quests[state.questIndex]
@@ -60,6 +62,13 @@ function play(game: GameV3, choice: 0 | 1) {
       }
       if (q.type !== 'pattern' || !state.challenge) return false
       state = step(game, state, { type: 'challenge', input: q.sequence[state.challenge.position] })
+      continue
+    }
+    if (state.phase === 'field') {
+      if (q.type !== 'identify') return false
+      const answer = q.variants.findIndex(({ id }) => id === q.correctId)
+      if (answer < 0) return false
+      state = step(game, state, { type: 'choose', i: answer })
       continue
     }
     const path = route(game, state)

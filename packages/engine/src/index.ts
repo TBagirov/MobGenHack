@@ -2,6 +2,7 @@ import type { BookGame, Game, GameAction, GameStep, GameV3 } from '@iskra/contra
 import { initialWorld, stepWorld, type WorldAction, type WorldState } from './world'
 export {
   CATCH_BOARD_SIZE, targets, route,
+  initialWorld, stepWorld,
   type CatchState, type PatternState, type WorldState, type WorldAction,
 } from './world'
 export {

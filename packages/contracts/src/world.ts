@@ -20,8 +20,9 @@ export const worldThemes: readonly Theme[] = [
 export const compass = { id: 'find', label: 'Найти компас' } as const
 export const forestLight = { id: 'find', label: 'Найти лесной огонёк' } as const
 export const forestCatch = { id: 'find', label: 'Поймай искру' } as const
+export const forestTracks = { id: 'find', label: 'Чей это след?' } as const
 export function extraGoals(themeId: string): Theme['goals'] {
-  if (themeId === 'forest') return [forestLight, forestCatch]
+  if (themeId === 'forest') return [forestLight, forestCatch, forestTracks]
   return themeId === 'ocean' ? [compass] : []
 }
 
@@ -33,6 +34,14 @@ const aliases: Record<string, readonly string[]> = {
   'Найти искры': ['найти три искры', 'собрать искры'],
   [compass.label]: ['найти потерянный компас'],
   [forestCatch.label]: ['поймать искру', 'поймай искру', 'догнать искру'],
+  [forestTracks.label]: [
+    'найти следы',
+    'расследовать следы',
+    'распутать следы',
+    'разгадать следы',
+    'выяснить, чей это след',
+    'выяснить чей это след',
+  ],
 }
 
 export function worldMission(themeId: string, mission: string) {
@@ -60,7 +69,7 @@ export const WorldMapSchema = z.strictObject({
 }).refine((map) => map.tiles.length === map.width * map.height)
 export const WorldObjectSchema = z.strictObject({
   id: z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/),
-  kind: z.enum(['item', 'resource', 'gate', 'sign', 'target', 'sparkle']),
+  kind: z.enum(['item', 'resource', 'gate', 'sign', 'target', 'sparkle', 'clue']),
   label: text(2, 44),
   x: z.int().nonnegative(),
   y: z.int().nonnegative(),
@@ -74,6 +83,19 @@ export const WorldNpcSchema = z.strictObject({
   lines: z.array(text(1, 120)).min(1).max(8),
 })
 const questText = { star: z.union([z.literal(0), z.literal(1)]), text: text(6, 160), hint: text(3, 90) }
+const clueMark = z.enum(['footprint', 'tuft', 'tail'])
+const investigationClue = z.strictObject({
+  objectId: z.string().min(1),
+  observation: text(8, 160),
+  mark: clueMark,
+})
+const identificationVariant = z.strictObject({
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/),
+  label: text(2, 44),
+  figure: z.enum(['fox', 'cat', 'owl']),
+  basedOn: z.string().min(1),
+  hint: text(3, 120).optional(),
+})
 export const WorldQuestSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...questText, type: z.literal('cache'), targetId: z.string().min(1), star: z.literal(0) }),
   z.strictObject({
@@ -94,6 +116,23 @@ export const WorldQuestSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('escort'), npcId: z.string().min(1), targetId: z.string().min(1), ...questText }),
   z.strictObject({ type: z.literal('maze'), gateIds: z.array(z.string().min(1)).min(1), targetId: z.string().min(1), ...questText }),
   z.strictObject({ type: z.literal('catch'), objectId: z.string().min(1), attempts: z.int().positive(), ...questText }),
+  z.strictObject({
+    type: z.literal('investigate'), star: z.literal(1),
+    text: text(6, 160), hint: text(3, 90),
+    clues: z.array(investigationClue).length(3).refine((clues) =>
+      new Set(clues.map(({ objectId }) => objectId)).size === 3 &&
+      new Set(clues.map(({ observation }) => observation)).size === 3 &&
+      new Set(clues.map(({ mark }) => mark)).size === 3),
+  }),
+  z.strictObject({
+    type: z.literal('identify'), star: z.literal(1),
+    text: text(6, 160), hint: text(3, 90),
+    variants: z.array(identificationVariant).min(2).max(4).refine((variants) =>
+      new Set(variants.map(({ id }) => id)).size === variants.length &&
+      new Set(variants.map(({ label }) => label)).size === variants.length),
+    correctId: z.string().min(1),
+    explanation: text(8, 160),
+  }),
 ])
 export const isWalkable = (tile: string): boolean => ['g', 'p', 'b', 'f'].includes(tile)
 export const isWater = (tile: string) => tile === 'w'
@@ -120,7 +159,8 @@ export const reachable = (map: WorldMap, from: Point, passable = isWalkable): Se
 }
 export function canAddCache(game: GameV3) {
   return game.quests.length < 8 && game.objects.length < 40 &&
-    !game.quests.some(q => q.type === 'cache' || q.type === 'voyage')
+    !game.quests.some(q => q.type === 'cache' || q.type === 'voyage' ||
+      q.type === 'investigate' || q.type === 'identify')
 }
 
 export const GameV3Schema = z.strictObject({
@@ -194,6 +234,27 @@ export const GameV3Schema = z.strictObject({
       fork.beaconId === trail.targetId || !gate || gate.kind !== 'gate' ||
       !walks.has(key(gate)) || trail.beaconEnd === trail.owlEnd)
       invalid('Нужны огонёк, совёнок, маяк, проход и два разных финала')
+  }
+  const investigation = game.quests.find(q => q.type === 'investigate')
+  const identification = game.quests.find(q => q.type === 'identify')
+  if (investigation || identification) {
+    const [talk, investigate, identify] = game.quests
+    if (game.art !== 'forest' || game.quests.length !== 3 ||
+      talk?.type !== 'talk' || investigate?.type !== 'investigate' || identify?.type !== 'identify' ||
+      game.quests.some(q => q.star !== 1))
+      invalid('Нужна лесная цепочка разговор → осмотр улик → выбор владельца')
+    if (investigate?.type === 'investigate') {
+      for (const clue of investigate.clues) {
+        if (kinds.get(clue.objectId) !== 'clue') invalid('Улика должна ссылаться на объект clue')
+      }
+    }
+    if (investigate?.type === 'investigate' && identify?.type === 'identify') {
+      const clueIds = new Set(investigate.clues.map(({ objectId }) => objectId))
+      const correct = identify.variants.find(({ id }) => id === identify.correctId)
+      if (!correct || identify.variants.some(({ basedOn, id, hint }) =>
+        !clueIds.has(basedOn) || (id !== identify.correctId && !hint)))
+        invalid('Каждая версия должна опираться на улику, а неверная — давать подсказку')
+    }
   }
   const gathered = new Set<string>()
   const inventory = new Set<string>()

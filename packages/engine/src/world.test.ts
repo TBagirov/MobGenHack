@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { GameV3, WorldQuest } from '@iskra/contracts'
-import { CATCH_BOARD_SIZE, initial, step, targets, type WorldState } from './index'
+import { CATCH_BOARD_SIZE, initial, route, step, targets, type WorldState } from './index'
 
 const catchQuest = (attempts = 4): Extract<WorldQuest, { type: 'catch' }> => ({
   type: 'catch', objectId: 'spark', attempts, star: 1,
@@ -29,6 +29,55 @@ function game(attempts = 4): GameV3 {
 
 function nearSpark(game: GameV3): WorldState {
   return { ...initial(game), hero: { x: 5, y: 10, facing: 'left' } }
+}
+
+function tracksGame(): GameV3 {
+  return {
+    schemaVersion: 3,
+    idea: {
+      themeId: 'forest', world: 'Лес', hero: 'fox', heroName: 'Лисёнок',
+      goal: 'find', mission: 'Чей это след?',
+    },
+    art: 'forest', title: 'Чей это след?', intro: 'Лисёнок идёт по следам.',
+    winText: 'След раскрыт!', map: { width: 24, height: 24, tiles: 'g'.repeat(24 * 24) },
+    start: { x: 0, y: 0 }, hero: { x: 0, y: 0 },
+    npcs: [{ id: 'owl', name: 'Сова Луна', x: 2, y: 0, facing: 'left', lines: ['Осмотри улики.'] }],
+    objects: [
+      { id: 'track-footprint', kind: 'clue', label: 'След на тропе', x: 4, y: 0 },
+      { id: 'track-tuft', kind: 'clue', label: 'Клочок на ветке', x: 6, y: 0 },
+      { id: 'track-tail', kind: 'clue', label: 'Отметка у травы', x: 8, y: 0 },
+    ],
+    quests: [
+      { type: 'talk', npcId: 'owl', star: 1, text: 'Поговори с совой', hint: 'Иди к сове.' },
+      {
+        type: 'investigate', star: 1, text: 'Осмотри три улики', hint: 'Иди по указателю.',
+        clues: [
+          { objectId: 'track-footprint', mark: 'footprint', observation: 'На тропе видны четыре ямки.' },
+          { objectId: 'track-tuft', mark: 'tuft', observation: 'На ветке застрял рыжий клочок.' },
+          { objectId: 'track-tail', mark: 'tail', observation: 'В траве остался рыжий след хвоста.' },
+        ],
+      },
+      {
+        type: 'identify', star: 1, text: 'Выясни владельца следа', hint: 'Открой блокнот.',
+        correctId: 'track-fox', explanation: 'Длинный пушистый хвост выдал лиса.',
+        variants: [
+          { id: 'track-cat', label: 'Кот', figure: 'cat', basedOn: 'track-footprint',
+            hint: 'Когти не кошачьи.' },
+          { id: 'track-fox', label: 'Лис', figure: 'fox', basedOn: 'track-tail' },
+          { id: 'track-owl', label: 'Сова', figure: 'owl', basedOn: 'track-tuft',
+            hint: 'Это шерсть, а не перо.' },
+        ],
+      },
+    ],
+  }
+}
+
+function walkToTarget(game: GameV3, state: WorldState) {
+  const path = route(game, state)
+  if (!path) throw Error('Цель недоступна')
+  let next = state
+  for (const dir of path) next = step(game, next, { type: 'move', dir })
+  return next
 }
 
 function enterCatch(game: GameV3) {
@@ -90,3 +139,63 @@ it('после исчерпания ходов перезапускает тол
   state = step(current, state, { type: 'pursuit', dir: 'right' })
   expect(state.catch).toMatchObject({ hero: { x: 1, y: 4 }, left: 1, escaped: false })
 })
+
+it('осматривает три улики по одной и не кладёт их в рюкзак', () => {
+  const current = tracksGame()
+  const initial = initialWorldForTest(current)
+  expect(initial).toMatchObject({ questIndex: 0, stars: 0, progress: 0, flags: {}, inventory: [] })
+  expect(initial.fieldMistake).toBeUndefined()
+  expect(initial.confirmedClueId).toBeUndefined()
+  let state = walkToTarget(current, initial)
+  state = step(current, state, { type: 'interact' })
+  state = step(current, state, { type: 'choose', i: 0 })
+  expect(state).toMatchObject({ questIndex: 1, stars: 1, progress: 0, flags: {}, inventory: [] })
+  for (let index = 0; index < 3; index += 1) {
+    state = walkToTarget(current, state)
+    state = step(current, state, { type: 'interact' })
+    expect(state.inventory).toEqual([])
+    expect(Object.values(state.flags)).toHaveLength(index + 1)
+    if (index < 2) {
+      expect(state).toMatchObject({ phase: 'play', questIndex: 1, progress: index + 1, stars: 1 })
+      const repeated = step(current, state, { type: 'interact' })
+      expect(repeated).toBe(state)
+      const ids = targets(current, state).map(({ id }) => id)
+      expect(ids).toHaveLength(2 - index)
+    }
+  }
+  expect(state).toMatchObject({ phase: 'play', questIndex: 2, stars: 2, progress: 0, inventory: [] })
+  expect(Object.values(state.flags)).toEqual([true, true, true])
+})
+
+it('открывает блокнот, сохраняет ошибку и подтверждает верный ответ уликой', () => {
+  const current = tracksGame()
+  let state: WorldState = {
+    ...initialWorldForTest(current), questIndex: 2, stars: 2,
+    flags: { 'track-footprint': true, 'track-tuft': true, 'track-tail': true },
+  }
+  expect(route(current, state)).toEqual([])
+  expect(step(current, state, { type: 'choose', i: 0 })).toBe(state)
+  state = step(current, state, { type: 'interact' })
+  expect(state.phase).toBe('field')
+  expect(step(current, state, { type: 'choose', i: 99 })).toBe(state)
+  state = step(current, state, { type: 'choose', i: 0 })
+  expect(state).toMatchObject({ phase: 'field', stars: 2, fieldMistake: 'track-cat' })
+  expect(state.hero).toEqual(initialWorldForTest(current).hero)
+  state = step(current, state, { type: 'close' })
+  expect(state).toMatchObject({ phase: 'play', fieldMistake: 'track-cat', stars: 2 })
+  state = step(current, state, { type: 'interact' })
+  expect(state.fieldMistake).toBe('track-cat')
+  state = step(current, state, { type: 'choose', i: 1 })
+  expect(state).toMatchObject({
+    phase: 'end', result: 'win', stars: 3, confirmedClueId: 'track-tail',
+  })
+  expect(state.ending).toContain('Длинный пушистый хвост выдал лиса.')
+  expect(state.ending).toContain('Отметка у травы')
+  expect(state.ending).toContain('В траве остался рыжий след хвоста.')
+  expect(step(current, state, { type: 'choose', i: 1 })).toBe(state)
+  expect(step(current, state, { type: 'reset' })).toEqual(initialWorldForTest(current))
+})
+
+function initialWorldForTest(current: GameV3) {
+  return initial(current)
+}

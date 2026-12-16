@@ -1,7 +1,8 @@
-import { compass, forestCatch, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
+import { compass, forestCatch, forestLight, forestTracks, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
 import { canWin } from './pilot'
 import { lightPlan } from './light'
 export { canWin } from './pilot'
+import { tracksMission } from './tracks'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
 
 function seededRandom(seed: string) {
@@ -56,6 +57,8 @@ function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest
   const owl = { ...point(0, 7), id: 'owl', name: 'Сова Луна', facing: 'up' as const }
   if (worldMission(idea.themeId, idea.mission)?.label === forestLight.label)
     return { ...world, ...lightPlan(point) }
+  if (worldMission(idea.themeId, idea.mission)?.label === forestTracks.label)
+    return { ...world, ...tracksMission(idea, point, random) }
   if (worldMission(idea.themeId, idea.mission)?.label === forestCatch.label) {
     const flowers = [point(-7, 0), point(-7, -7), point(7, -7)].map<GameV3['objects'][number]>((pos, i) => ({
       ...pos, id: `flower-${i}`, kind: 'sparkle', label: 'Светящийся цветок',
