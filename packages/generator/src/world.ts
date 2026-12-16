@@ -1,53 +1,11 @@
 import { compass, forestCatch, forestLight, GameV3Schema, supportsWorld, worldMission, type GameV3, type Idea, type WorldMap, type WorldQuest } from '@iskra/contracts'
 import { canWin } from './pilot'
 import { lightPlan } from './light'
+import { createForestLayout, patternSequence, seededRandom, type ForestLayout } from './architecture/layout'
 export { canWin } from './pilot'
 import ocean from '../worlds/ocean.json' with { type: 'json' }
 
-function seededRandom(seed: string) {
-  let hash = 2166136261
-  for (const char of seed) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619)
-  return function random(n: number) {
-    hash = (Math.imul(hash, 1664525) + 1013904223) >>> 0
-    return Math.floor((hash / 4294967296) * n)
-  }
-}
-
-function patternSequence(random: (n: number) => number) {
-  const first = random(4)
-  return [first, (first + 1 + random(3)) % 4, random(4), random(4)]
-}
-
-function forest(seed: string) {
-  const random = seededRandom(seed)
-  const width = 48
-  const height = 48
-  const cx = 20 + random(8)
-  const cy = 19 + random(10)
-  const mirror = random(2) ? 1 : -1
-  const point = (dx: number, dy: number) => ({ x: cx + mirror * dx, y: cy + dy })
-  const tiles: string[] = []
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const dx = (x - cx) * mirror
-      const dy = y - cy
-      const river = 3 + Math.round(Math.sin(dy / 3))
-      const road = (Math.abs(dx) <= 11 && (dy === 0 || Math.abs(dy) === 7))
-        || (Math.abs(dy) <= 7 && [-7, 0, 7].includes(dx))
-      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1
-      // Препятствия на разреженной сетке не перекрывают подходы к тропам и мостам.
-      const obstacle = x % 2 === 0 && y % 2 === 0 && Math.abs(dx - river) > 2
-      if (edge) tiles.push('t')
-      else if (dx === river || dx === river + 1) tiles.push(road ? 'b' : 'w')
-      else if (road) tiles.push('p')
-      else if (obstacle && random(5)) tiles.push(random(5) ? 't' : 'r')
-      else tiles.push(random(9) ? 'g' : 'f')
-    }
-  }
-  return { map: { width, height, tiles: tiles.join('') }, point, random }
-}
-
-function forestGame(idea: Idea, { map, point, random }: ReturnType<typeof forest>): GameV3 {
+function forestGame(idea: Idea, { map, point, random }: ForestLayout): GameV3 {
   const start = point(0, 0)
   const world = {
     schemaVersion: 3 as const, idea, art: 'forest' as const, map, start, hero: start,
@@ -280,7 +238,7 @@ function oceanGame(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
 export function buildWorld(idea: Idea, seed: string, baseMap?: WorldMap): GameV3 {
   if (!supportsWorld(idea)) throw Error('GEN_INVALID')
   const game = GameV3Schema.parse(idea.themeId === 'ocean'
-    ? oceanGame(idea, seed, baseMap) : forestGame(idea, forest(seed)))
+    ? oceanGame(idea, seed, baseMap) : forestGame(idea, createForestLayout(seed)))
   if (!canWin(game)) throw Error('GEN_INVALID')
   return game
 }
